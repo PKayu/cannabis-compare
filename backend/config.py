@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Off by default: .github/workflows/scrape.yml does the scheduled scraping, and
     # running both against one database creates duplicate products
     enable_scraper_scheduler: bool = False
+    # Turned off in the Docker image, which has no browsers
+    scraper_runs_enabled: bool = True
 
     # Logging
     log_level: str = "INFO"

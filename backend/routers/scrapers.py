@@ -19,6 +19,7 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 import time
 
+from config import settings
 from database import get_db
 from services.scraper_runner import ScraperRunner
 from services.scraper_subprocess import run_scraper_subprocess_async
@@ -31,6 +32,15 @@ from routers.auth import verify_admin
 # full run-all sweeps) or expose an HTML control panel that does — so the entire
 # router requires admin auth. Public scraper info is served elsewhere.
 router = APIRouter(prefix="/scrapers", tags=["scrapers"], dependencies=[Depends(verify_admin)])
+
+
+def require_scraper_runs() -> None:
+    """Dependency that refuses to scrape on servers without browsers."""
+    if not settings.scraper_runs_enabled:
+        raise HTTPException(
+            status_code=409,
+            detail="This server does not run scrapers. Start the 'Scrape dispensary prices' workflow on GitHub Actions instead.",
+        )
 
 
 # ========== Response Models ==========
@@ -260,7 +270,7 @@ async def list_scrapers():
     return scrapers
 
 
-@router.post("/run/all")
+@router.post("/run/all", dependencies=[Depends(require_scraper_runs)])
 async def run_all_scrapers(db: Session = Depends(get_db)):
     """
     Run all enabled scrapers and save results to database.
@@ -278,7 +288,7 @@ async def run_all_scrapers(db: Session = Depends(get_db)):
     return await runner.run_all()
 
 
-@router.post("/run/{scraper_id}")
+@router.post("/run/{scraper_id}", dependencies=[Depends(require_scraper_runs)])
 async def run_scraper(scraper_id: str):
     """
     Run a specific scraper by ID in a subprocess with timeout protection.
@@ -305,7 +315,7 @@ async def run_scraper(scraper_id: str):
     return result
 
 
-@router.get("/test/{scraper_id}", response_model=ScraperTestResponse)
+@router.get("/test/{scraper_id}", response_model=ScraperTestResponse, dependencies=[Depends(require_scraper_runs)])
 async def test_scraper(scraper_id: str):
     """
     Test a scraper without saving to database.
@@ -515,7 +525,7 @@ async def get_recent_products(
 
 # ========== Backwards Compatibility Endpoints ==========
 
-@router.post("/run/wholesomeco")
+@router.post("/run/wholesomeco", dependencies=[Depends(require_scraper_runs)])
 async def run_wholesomeco_legacy(db: Session = Depends(get_db)):
     """
     Legacy endpoint for running WholesomeCo scraper.

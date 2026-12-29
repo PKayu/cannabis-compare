@@ -93,6 +93,7 @@ from services.scrapers.new_dispensary_scraper import NewDispennaryScraper  # noq
 - Use `.is_(None)` / `.is_(True)` / `.is_(False)` in SQLAlchemy filters — never `== None`
 - Guard against `None` brand names before `.ilike()` calls
 - Always populate `weight` AND `url` fields on `ScrapedProduct`
+- A successful run marks listings it did not see out of stock, unless it saved under half of what the previous run did. `Price.last_updated` is when a listing was last seen, not when its price changed (`price_change_date`)
 - Never rollback inside the product processing loop — use `continue`
 - Admin-triggered runs: fire-and-forget via `asyncio.create_task()`, returns `{"status":"started"}`, frontend polls every 5s
 - Multi-location dispensaries: each physical location needs a **unique `dispensary_name`** — `_get_or_create_dispensary()` matches by name only, so two scrapers sharing the same `dispensary_name` write to the same DB record and mix pricing across locations
@@ -312,7 +313,7 @@ rmdir /s /q frontend\.next
 | `auth.py` | `/api/auth` | register, login, refresh, verify |
 | `users.py` | `/api/users` | get/update profile (`PATCH /api/users/me`) |
 | `products.py` | `/api/products` | list, get, prices (with `product_url`), history |
-| `search.py` | `/api/products/search` | fuzzy search with filters |
+| `search.py` | `/api/products/search` | fuzzy search with filters, autocomplete, `price-gaps` for the homepage |
 | `reviews.py` | `/api/reviews` | CRUD, upvote, by-product |
 | `watchlist.py` | `/api/watchlist` | add, remove, list, check |
 | `dispensaries.py` | `/api/dispensaries` | list, get, inventory |

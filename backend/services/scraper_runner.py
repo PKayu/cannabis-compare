@@ -14,7 +14,7 @@ Usage:
     results = await runner.run_all()
 """
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Set
 import logging
 
 from sqlalchemy.orm import Session
@@ -203,6 +203,7 @@ class ScraperRunner:
             # 4. Process each product through ConfidenceScorer
             processed_count = 0
             flags_created = 0
+            seen_product_ids = set()
 
             for scraped in products:
                 # Create savepoint before processing each product
@@ -234,6 +235,8 @@ class ScraperRunner:
                             processed_count += 1
 
                     savepoint.commit()  # Commit this product's changes
+                    if product_id:
+                        seen_product_ids.add(product_id)
 
                 except Exception as e:
                     logger.error(
@@ -244,7 +247,10 @@ class ScraperRunner:
                     savepoint.rollback()
                     continue
 
-            # 5. Complete run log and commit all changes
+            # 5. Record which listings are still on the menu
+            self._confirm_listings(run_log, dispensary, seen_product_ids, processed_count)
+
+            # 6. Complete run log and commit all changes
             run_log.complete(
                 status="success",
                 products_found=len(products),
@@ -342,6 +348,63 @@ class ScraperRunner:
             self.db.flush()
 
         return dispensary
+
+    def _confirm_listings(
+        self,
+        run_log: ScraperRun,
+        dispensary: Dispensary,
+        seen_product_ids: Set[str],
+        processed_count: int
+    ) -> None:
+        """
+        Date the listings this run saw, and mark the rest out of stock.
+
+        Dispensaries drop sold-out products from their menus, so a listing that
+        a complete run did not see is no longer for sale. A run that saved less than half
+        of what the previous one did was probably cut short, so it removes nothing;
+        if the menu really shrank, the next run will match this one and catch up.
+
+        Args:
+            run_log: Log entry of the current run
+            dispensary: Dispensary that was scraped
+            seen_product_ids: Products whose price this run saved
+            processed_count: Number of scraped products saved
+        """
+        if not seen_product_ids:
+            return
+
+        self.db.flush()
+        listings = self.db.query(Price).filter(Price.dispensary_id == dispensary.id)
+        listings.filter(Price.product_id.in_(seen_product_ids)).update(
+            {Price.last_updated: datetime.utcnow()}, synchronize_session=False
+        )
+
+        previous = (
+            self.db.query(ScraperRun.products_processed)
+            .filter(
+                ScraperRun.scraper_id == run_log.scraper_id,
+                ScraperRun.status == "success",
+                ScraperRun.id != run_log.id
+            )
+            .order_by(ScraperRun.started_at.desc())
+            .first()
+        )
+        if previous and processed_count < (previous.products_processed or 0) / 2:
+            logger.warning(
+                f"{dispensary.name}: saved {processed_count} products, but "
+                f"{previous.products_processed} last time. Leaving unseen listings in stock."
+            )
+            return
+
+        # last_updated keeps the date the listing was last seen
+        removed = listings.filter(
+            Price.in_stock.is_(True),
+            Price.product_id.notin_(seen_product_ids)
+        ).update(
+            {Price.in_stock: False, Price.last_updated: Price.last_updated},
+            synchronize_session=False
+        )
+        logger.info(f"{dispensary.name}: {removed} listings no longer on the menu")
 
     def _update_price(
         self,

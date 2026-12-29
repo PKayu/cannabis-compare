@@ -108,6 +108,8 @@ for (const width of [390, 768, 1280, 1440]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: testInfo.outputPath(`sign-in-${width}.png`), fullPage: true })
 
+    // Leaving while links are still prefetching logs a console error for the cancelled request
+    await page.waitForLoadState('networkidle')
     await page.context().clearCookies()
     await page.evaluate(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), {
       key: authStorageKey,

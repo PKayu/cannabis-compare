@@ -91,15 +91,6 @@ code {
   @apply inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold border-2 border-groovy-ink;
 }
 
-/* Compliance banner — groovy style */
-.compliance-banner {
-  @apply w-full bg-groovy-sun border-b-4 border-groovy-ink px-4 py-3;
-}
-
-.compliance-banner p {
-  @apply text-groovy-ink font-semibold text-xs leading-relaxed sm:text-sm;
-}
-
 /* Mountain Bloom: recreate the prototype's saturated shell, colored cards and tactile controls. */
 .bloom-page { @apply min-w-0 bg-bloom-blue font-bloom text-bloom-cream; }
 .bloom-leaf-field { background-image: url('/images/mountain-bloom/leaf-pattern-cream.svg'); background-repeat: repeat; background-size: 240px 240px; }

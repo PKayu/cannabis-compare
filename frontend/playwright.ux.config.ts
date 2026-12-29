@@ -1,18 +1,21 @@
 import { defineConfig } from '@playwright/test'
 
+const production = process.env.UX_PRODUCTION === '1'
+const port = production ? 4012 : 4010
+
 export default defineConfig({
   testDir: './ux-tests',
   testMatch: '**/*.e2e.ts',
   outputDir: './test-results/ux',
   workers: 1,
   timeout: 45000,
-  use: { baseURL: 'http://localhost:4010', channel: 'msedge', headless: true, trace: 'retain-on-failure' },
+  use: { baseURL: `http://localhost:${port}`, channel: 'msedge', headless: true, trace: 'retain-on-failure' },
   webServer: {
-    command: process.env.UX_PRODUCTION === '1'
-      ? 'node node_modules/next/dist/bin/next start -p 4010'
+    command: production
+      ? 'node scripts/start-ux-production.js'
       : 'node node_modules/next/dist/bin/next dev -p 4010',
-    url: 'http://localhost:4010/products/search',
-    reuseExistingServer: !process.env.CI,
+    url: `http://localhost:${port}/products/search`,
+    reuseExistingServer: !production && !process.env.CI,
     timeout: 120000,
   },
 })

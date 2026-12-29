@@ -25,6 +25,12 @@ async function readyForScreenshot(page: Page) {
   await page.evaluate(async () => { await document.fonts.ready; window.scrollTo({ top: 0, behavior: 'instant' }) })
 }
 
+async function expectFooterNotice(page: Page) {
+  const notice = page.locator('footer').getByRole('complementary', { name: 'Important site information' })
+  await expect(notice).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Important site information' })).toHaveCount(1)
+}
+
 for (const width of [390, 768, 1280, 1440]) {
   test(`homepage search and layout at ${width}px`, async ({ page }, info) => {
     const errors: string[] = []
@@ -35,7 +41,7 @@ for (const width of [390, 768, 1280, 1440]) {
     await expect(page.getByRole('heading', { name: 'Find your next stop.' })).toBeVisible()
     await expect(page.getByRole('link', { name: /Browse dispensaries/ })).toHaveAttribute('href', '/dispensaries')
     await expect(page.getByRole('main')).toHaveCount(1)
-    await expect(page.getByRole('complementary', { name: 'Important site information' })).toBeVisible()
+    await expectFooterNotice(page)
     await expect(page.getByRole('link', { name: /Guidance/ })).toHaveCount(0)
     const search = page.getByRole('combobox', { name: 'Search products or brands' })
     await search.fill('b')
@@ -61,6 +67,7 @@ for (const width of [390, 768, 1280, 1440]) {
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/products/search?q=blue&max_price=70')
+    await expectFooterNotice(page)
     await expect(page.getByRole('combobox', { name: 'Search products or brands' })).toHaveValue('blue')
     await expect(page.getByText('2 products found')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -100,6 +107,7 @@ test('price failure leaves product available, with working retry', async ({ page
   let failing = true
   await page.route('**/api/products/master/prices', route => route.fulfill(failing ? { status: 503, json: {} } : { json: groups }))
   await page.goto('/products/master')
+  await expectFooterNotice(page)
   await expect(page.getByRole('heading', { name: 'Blue Dream', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Retry offers' })).toBeVisible()
   failing = false
@@ -179,7 +187,7 @@ test('shared shell preserves one main landmark on home and legal routes', async 
     await page.goto(path)
     await expect(page.getByRole('main')).toHaveCount(1)
     await expect(page.getByRole('link', { name: 'Mountain Bloom home' })).toBeVisible()
-    await expect(page.getByRole('complementary', { name: 'Important site information' })).toBeVisible()
+    await expectFooterNotice(page)
     await expect(page.getByRole('link', { name: /Guidance/ })).toHaveCount(0)
   }
 })

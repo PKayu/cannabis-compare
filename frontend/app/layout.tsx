@@ -4,7 +4,6 @@ import './globals.css'
 import AgeGateWrapper from './age-gate-wrapper'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
-import ComplianceBanner from '@/components/ComplianceBanner'
 import { Providers } from './providers'
 import { BRAND_NAME, BRAND_DESCRIPTION } from '@/lib/brand'
 
@@ -42,7 +41,6 @@ export default function RootLayout({
           <AgeGateWrapper>
             <a className="bloom-skip" href="#main-content">Skip to content</a>
             <Navigation />
-            <ComplianceBanner />
             <main id="main-content" tabIndex={-1} className="min-w-0 flex-1">
               {children}
             </main>

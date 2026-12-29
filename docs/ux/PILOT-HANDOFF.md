@@ -26,7 +26,7 @@ No Guidance page, statewide deals feed, guest reviews, SMS, dollar alert thresho
 | HANDOFF-01 | Product URL, explicit website fallback, or no external action | HTTP(S) product_url / dispensary_website only |
 | REV-01 | Review display/filter/retry and existing authenticated form | reviews.list / create / upvote; useAuth preserved |
 | SAVE-01 / AUTH-01 | Existing save action, canonical id, signed-out return path and query | watchlist and Supabase preserved; action replay not complete |
-| COMP-01 | Existing shared notice and age gate remain | No-sale, informational, external purchase and age copy |
+| COMP-01 | Existing shared footer notice and age gate remain | No-sale, informational, external purchase and age copy |
 
 Existing URLs are preserved: /products/search and /products/[id]. Variant IDs still resolve through the production endpoint. Search q and filter parameters survive navigation. Product links carry an optional returnTo restricted to the search route. Dispensary links retain /dispensaries/[id]. No aliases or redirects are currently required.
 
@@ -58,7 +58,7 @@ Run from frontend:
 
     npm run type-check
     npm run lint
-    npm test -- --runInBand ux-contracts PriceComparisonTable ComplianceBanner
+    npm test -- --runInBand ux-contracts PriceComparisonTable Footer
     npm run build
 
 For a production browser check in PowerShell, stop any test dev server first:
@@ -100,7 +100,7 @@ Screenshots reviewed at all four widths: no clipped essential text or page overf
 4. Validate real-data extremes, slow loading, long names/locations, and standalone Docker packaging.
 5. User visual review before declaring the pilot approved.
 
-Then migrate dispensary exploration and the account/watchlist journey. Account work must address the existing remove/re-add threshold update and pending-action replay; neither should be treated as solved by the current sign-in link.
+Dispensary exploration is now implemented; see `DISPENSARY-HANDOFF.md`. The next journey is account/watchlist recovery. That work must address the existing remove/re-add threshold update and pending-action replay; neither should be treated as solved by the current sign-in link.
 
 ## Checkpoint / rollback
 

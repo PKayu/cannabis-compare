@@ -23,8 +23,9 @@ Bring the strongest interaction and visual ideas from the Lovable prototype into
 3. Search and filtering.
 4. Product evaluation and dispensary handoff.
 5. Dispensary directory, detail, and inventory.
-6. Watchlist, authentication transitions, profile, and notification settings.
-7. Convergence, accessibility, and route-compatibility review.
+6. Watchlist and authentication transitions. **Active execution: SAVE-01 and AUTH-01.**
+7. Profile and notification settings.
+8. Convergence, accessibility, and route-compatibility review.
 
 ## Out of scope
 
@@ -33,4 +34,3 @@ Bring the strongest interaction and visual ideas from the Lovable prototype into
 - SMS notifications.
 - Unsupported recommendation, deal-feed, personalization, or purchasing capabilities.
 - Copying Lovable's Vite routing, fixtures, local authentication, or component library into production.
-

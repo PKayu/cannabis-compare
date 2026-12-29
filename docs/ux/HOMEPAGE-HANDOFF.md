@@ -14,13 +14,13 @@ Start a valid product search from the public entry page, orient to the compariso
 |---|---|
 | DISC-01 | Shared `SearchBar` validates a two-character query, supplies autocomplete, and routes to `/products/search?q=...`. |
 | DISP-01 | Secondary link routes to the existing dispensary directory. |
-| COMP-01 | Root-layout age/compliance treatment remains unchanged. |
+| COMP-01 | Shared footer notice and age-gate compliance treatment remain present. |
 
 ## Production mapping
 
 - Route: `/`.
 - Search uses the existing `SearchBar`, `products.autocomplete`, and search-route contract; no home API or mock data was added.
-- Existing public navigation, Supabase behavior, compliance banner, footer, and URLs are preserved.
+- Existing public navigation, Supabase behavior, shared footer compliance notice, and URLs are preserved.
 - `groovy-van-hero.png` is decorative, non-interactive artwork. It is not presented as product or dispensary data.
 
 ## States and validation

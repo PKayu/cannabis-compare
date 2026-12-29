@@ -19,10 +19,12 @@ When sources disagree, use this order:
 - `ACCEPTANCE-GATES.md` — non-negotiable gates for every redesigned journey.
 - `EXECUTION-AND-HANDOFF.md` — sequence, ownership boundaries, and handoff format.
 - `PILOT-HANDOFF.md` — implemented discovery pilot, capability/route mapping, evidence, and remaining gates.
+- `DISPENSARY-HANDOFF.md` — implemented dispensary exploration journey, production mapping, evidence, and remaining gates.
 - `future-concepts/PATIENT-GUIDANCE.md` — parked concept; not part of the current site.
 
 ## Migration status
 
 - Homepage: implemented; final manual accessibility and production-harness approval remains open. See `HOMEPAGE-HANDOFF.md`.
 - Discovery and product evaluation: implemented; pilot approval gates remain open.
-- Next journey: dispensary directory, detail, promotions, and inventory.
+- Dispensary directory, detail, promotions, and inventory: implemented; manual approval gates remain open.
+- Next journey: watchlist, signed-out recovery, and supported alert-setting lifecycle.

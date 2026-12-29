@@ -184,7 +184,12 @@ async def get_dispensary_inventory(
     # Build query for prices at this dispensary
     query = (
         db.query(Price)
-        .options(joinedload(Price.product).joinedload(Product.brand))
+        .options(
+            joinedload(Price.product).options(
+                joinedload(Product.brand),
+                joinedload(Product.master_product).joinedload(Product.brand),
+            )
+        )
         .filter(Price.dispensary_id == dispensary_id)
     )
 
@@ -209,7 +214,7 @@ async def get_dispensary_inventory(
         display_product = product
         parent_id = str(product.id)
         if not product.is_master and product.master_product_id:
-            parent = db.query(Product).filter(Product.id == product.master_product_id).first()
+            parent = product.master_product
             if parent:
                 display_product = parent
                 parent_id = str(parent.id)

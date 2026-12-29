@@ -153,6 +153,8 @@ class ScraperRunner:
             master_products = (
                 self.db.query(Product)
                 .filter(Product.is_master.is_(True))
+                # Oldest first, so ties always resolve to the same product
+                .order_by(Product.created_at, Product.id)
                 .all()
             )
 
@@ -204,6 +206,7 @@ class ScraperRunner:
             processed_count = 0
             flags_created = 0
             seen_product_ids = set()
+            available_product_ids = set()
 
             for scraped in products:
                 # Create savepoint before processing each product
@@ -225,18 +228,23 @@ class ScraperRunner:
                             Product.id == product_id
                         ).first()
                         if product:
-                            self._update_price(
-                                product,
-                                dispensary,
-                                scraped.price,
-                                scraped.in_stock,
-                                scraped.url
-                            )
+                            # Some menus list a product twice, with a sold-out
+                            # entry beside the available one. Keep the available one.
+                            if scraped.in_stock or product_id not in available_product_ids:
+                                self._update_price(
+                                    product,
+                                    dispensary,
+                                    scraped.price,
+                                    scraped.in_stock,
+                                    scraped.url
+                                )
                             processed_count += 1
 
                     savepoint.commit()  # Commit this product's changes
                     if product_id:
                         seen_product_ids.add(product_id)
+                        if scraped.in_stock:
+                            available_product_ids.add(product_id)
 
                 except Exception as e:
                     logger.error(

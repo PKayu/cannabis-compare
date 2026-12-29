@@ -185,12 +185,18 @@ class ConfidenceScorer:
             scraper_weight_g if scraper_weight_g is not None else extracted_weight_g
         )
 
-        # Hardware guard: skip cannabis product matching entirely.
+        # Hardware guard: skip fuzzy matching entirely.
         # Hardware items (Puffco, Volcano, grinders, etc.) must never fuzzy-match
         # against cannabis strains — their names would produce false high-confidence
-        # matches and corrupt the product catalog. Always create as new products.
+        # matches and corrupt the product catalog. Only the identical item matches;
+        # without that, every scrape would add the same accessory again.
         if scraped_product.category == "hardware":
-            best_match, confidence, match_type = None, 0.0, "new_product"
+            best_match = ConfidenceScorer._find_same_hardware(
+                name_for_matching, scraped_product.brand, candidates
+            )
+            confidence, match_type = (
+                (1.0, "auto_merge") if best_match else (0.0, "new_product")
+            )
         else:
             # Find best match using clean name + product_type pre-filter.
             # Passing product_type narrows candidates to the same category before
@@ -424,6 +430,33 @@ class ConfidenceScorer:
                 return variant.id, "new_product_flagged"
 
             return variant.id, "new_product"
+
+    @staticmethod
+    def _find_same_hardware(
+        name: str, brand: Optional[str], candidates: List[dict]
+    ) -> Optional[dict]:
+        """
+        Find a hardware product with the same name and brand.
+
+        Args:
+            name: Cleaned product name
+            brand: Scraped brand name
+            candidates: Master products available for matching
+
+        Returns:
+            The first identical candidate, or None
+        """
+        wanted_name = ProductMatcher.normalize_product_name(name)
+        wanted_brand = ProductMatcher.normalize_brand_name(brand or "Unknown")
+        for candidate in candidates:
+            if (
+                candidate.get("product_type") == "hardware"
+                and ProductMatcher.normalize_product_name(candidate["name"]) == wanted_name
+                and ProductMatcher.normalize_brand_name(candidate.get("brand") or "Unknown")
+                == wanted_brand
+            ):
+                return candidate
+        return None
 
     @staticmethod
     def _get_or_create_brand(db: Session, brand_name: str) -> str:

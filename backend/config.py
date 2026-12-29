@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     scraper_timeout: int = 30
     max_retries: int = 3
     max_concurrent_scrapers: int = 4
+    # Off by default: .github/workflows/scrape.yml does the scheduled scraping, and
+    # running both against one database creates duplicate products
+    enable_scraper_scheduler: bool = False
 
     # Logging
     log_level: str = "INFO"

@@ -265,7 +265,7 @@ frontend/
 | 401 on API requests | Expired JWT | Interceptor auto-refreshes — check network tab |
 | Scraper not running | Not registered | Check import in `main.py` + `@register_scraper` decorator |
 | Products not matching | Low similarity | Check ConfidenceScorer thresholds (>90 / 60–90 / <60) |
-| Scheduler not running | Bad DATABASE_URL | Check `settings.database_url` in scheduler config |
+| API not scraping on a schedule | Off by default; GitHub Actions does it (`scrape.yml`) | Set `ENABLE_SCRAPER_SCHEDULER=true` only if that workflow is not using the same database |
 | Age gate loop | localStorage missing | Check `ageVerified` key in browser localStorage |
 | SendGrid failing | Missing API key | Add `SENDGRID_API_KEY` to `backend/.env` |
 

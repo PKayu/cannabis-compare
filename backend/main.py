@@ -98,7 +98,7 @@ async def lifespan(_app: FastAPI):
 
     On startup:
     1. Log all registered scrapers
-    2. Optionally start the scheduler with auto-registered scrapers
+    2. Start the scraper scheduler if ENABLE_SCRAPER_SCHEDULER is set
     """
     # Clean up zombie "running" ScraperRun entries from previous sessions
     from datetime import datetime, timedelta, timezone
@@ -134,17 +134,20 @@ async def lifespan(_app: FastAPI):
     # Start the scraper scheduler with persistent job storage
     from services.scheduler import get_scheduler, register_all_scrapers
     from config import settings
-    scheduler = get_scheduler(database_url=settings.database_url)
-    register_all_scrapers(scheduler)
-    await scheduler.start()
-    logger.info(f"Scraper scheduler started with {scheduler.job_count} jobs")
+    if settings.enable_scraper_scheduler:
+        scheduler = get_scheduler(database_url=settings.database_url)
+        register_all_scrapers(scheduler)
+        await scheduler.start()
+        logger.info(f"Scraper scheduler started with {scheduler.job_count} jobs")
+    else:
+        logger.info("Scraper scheduler disabled (ENABLE_SCRAPER_SCHEDULER is not set)")
 
     yield
 
     # Graceful shutdown - wait for running jobs to complete
-    scheduler = get_scheduler()
-    await scheduler.stop(wait=True)
-    logger.info("Scraper scheduler stopped")
+    if settings.enable_scraper_scheduler:
+        await get_scheduler().stop(wait=True)
+        logger.info("Scraper scheduler stopped")
 
 # Rate limiter (keyed by client IP)
 limiter = Limiter(key_func=get_remote_address)

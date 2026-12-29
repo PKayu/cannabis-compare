@@ -42,3 +42,10 @@ def test_extra_detail_goes_to_review() -> None:
     assert compare_identity(names[0], "Pure Plan", names[1], "Pure Plan") == INCOMPLETE
     _, match_type = ProductMatcher.score_match(*names, "Pure Plan", "Pure Plan")
     assert match_type == "review_flag"
+
+
+@pytest.mark.parametrize("brand_a,brand_b", [("Pure Plan", "PurePlan"), ("PurePlan", "Pure Plan"), ("Pure Plan", "Unknown")])
+def test_name_matches_itself_under_another_brand_spelling(brand_a: str, brand_b: str) -> None:
+    """An identical name is never split by how its brand is written"""
+    name = "Pure Plan Sour Tangie"
+    assert compare_identity(name, brand_a, name, brand_b) == SAME

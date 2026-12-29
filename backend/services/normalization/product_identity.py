@@ -89,13 +89,13 @@ class _Identity(NamedTuple):
 
 
 @lru_cache(maxsize=50_000)
-def _identify(name: str, brand: str) -> _Identity:
+def _identify(name: str, brands: str) -> _Identity:
     """
     Split a product name into distinguishing words, forms and pack size.
 
     Args:
         name: Product name
-        brand: Brand name, dropped where the product name starts with it
+        brands: Brand names, dropped where the product name starts with them
 
     Returns:
         The parts of the name that identify the product
@@ -120,7 +120,7 @@ def _identify(name: str, brand: str) -> _Identity:
         forms.append(frozenset(found))
 
     words = re.sub(r"\s+", " ", form_text).split()
-    brand_words = set(_WORD.findall(brand.lower()))
+    brand_words = set(_WORD.findall(brands.lower()))
     if "dragonfly" in brand_words:
         brand_words.add("df")
     if "wholesome" in brand_words:
@@ -175,8 +175,11 @@ def compare_identity(name_a: str, brand_a: str, name_b: str, brand_b: str) -> st
     Returns:
         SAME, INCOMPLETE or CONFLICT
     """
-    a = _identify(name_a or "", brand_a or "")
-    b = _identify(name_b or "", brand_b or "")
+    # Both spellings apply to both names, since stores write brands differently
+    # ("Pure Plan", "PurePlan") and a name must always match itself.
+    brands = f"{brand_a or ''} {brand_b or ''}"
+    a = _identify(name_a or "", brands)
+    b = _identify(name_b or "", brands)
 
     if a.count is not None and b.count is not None and a.count != b.count:
         return CONFLICT

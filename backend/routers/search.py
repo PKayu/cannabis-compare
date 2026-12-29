@@ -8,11 +8,13 @@ from models import Product, Brand, Price, Dispensary
 from rapidfuzz import fuzz
 from typing import List, Optional, Dict, Any
 
+# Endpoints here are plain functions, not async: they make blocking database calls,
+# and FastAPI runs plain functions side by side in threads.
 router = APIRouter(prefix="/api/products", tags=["products", "search"])
 
 
 @router.get("/search")
-async def search_products(
+def search_products(
     q: str = Query(..., min_length=2, description="Search query for product names or brands"),
     product_type: Optional[str] = Query(None, description="Filter by product type (Flower, Concentrate, Edible, etc.)"),
     min_price: Optional[float] = Query(None, ge=0, description="Minimum price filter"),
@@ -211,7 +213,7 @@ async def search_products(
 
 
 @router.get("/autocomplete")
-async def autocomplete_products(
+def autocomplete_products(
     q: str = Query(..., min_length=2, description="Autocomplete query"),
     limit: int = Query(10, ge=1, le=20, description="Maximum suggestions"),
     db: Session = Depends(get_db)

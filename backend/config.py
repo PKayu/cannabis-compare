@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     scraper_timeout: int = 30
     max_retries: int = 3
     max_concurrent_scrapers: int = 4
+    # Off by default: .github/workflows/scrape.yml does the scheduled scraping, and
+    # running both against one database creates duplicate products
+    enable_scraper_scheduler: bool = False
+    # Turned off in the Docker image, which has no browsers
+    scraper_runs_enabled: bool = True
 
     # Logging
     log_level: str = "INFO"
@@ -43,6 +48,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = os.path.join(_backend_dir, ".env")
         case_sensitive = False
+        extra = "ignore"  # .env may hold settings used only by scripts
 
     def model_post_init(self, __context):
         """Resolve relative SQLite paths to the backend directory."""

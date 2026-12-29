@@ -1,206 +1,167 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
+import Image from 'next/image'
 import Link from 'next/link'
-import { api } from '@/lib/api'
+import { useParams } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import CurrentPromotions from '@/components/CurrentPromotions'
 import DispensaryInventory from '@/components/DispensaryInventory'
-import CannabisLeaf from '@/components/CannabisLeaf'
+import JourneyState from '@/components/bloom/JourneyState'
+import { api } from '@/lib/api'
+import { dispensaryDestination, type DispensaryDetail } from '@/lib/dispensary-contracts'
 
-interface Promotion {
-  id: string
-  title: string
-  description: string | null
-  discount_percentage: number | null
-  discount_amount: number | null
-  recurring_pattern: string | null
-  start_date: string
-  end_date: string | null
-}
-
-interface Dispensary {
-  id: string
-  name: string
-  location: string
-  hours: string | null
-  website: string | null
-  product_count: number
-  promotions: Promotion[]
-  created_at: string | null
-}
+type DetailError = 'missing' | 'error' | null
 
 export default function DispensaryDetailPage() {
   const params = useParams()
   const dispensaryId = params.id as string
-  const [dispensary, setDispensary] = useState<Dispensary | null>(null)
+  const [dispensary, setDispensary] = useState<DispensaryDetail | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<DetailError>(null)
+  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
-    if (dispensaryId) loadDispensaryData()
-  }, [dispensaryId])
+    if (!dispensaryId) return
 
-  const loadDispensaryData = async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const res = await api.dispensaries.get(dispensaryId)
-      setDispensary(res.data)
-    } catch (err: any) {
-      setError(err.response?.status === 404 ? 'Dispensary not found' : 'Failed to load dispensary')
-    } finally {
-      setLoading(false)
+    let active = true
+    setDispensary(null)
+    setLoading(true)
+    setError(null)
+
+    api.dispensaries.get(dispensaryId)
+      .then((response) => {
+        if (active) setDispensary(response.data)
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.response?.status === 404 ? 'missing' : 'error')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
     }
-  }
+  }, [dispensaryId, retry])
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-groovy-cream flex items-center justify-center">
-        <div className="text-center">
-          <div className="inline-block animate-spin rounded-full h-12 w-12 border-4 border-groovy-teal border-t-transparent"></div>
-          <p className="mt-4 font-display font-semibold text-groovy-ink">Loading dispensary…</p>
+      <div className="bloom-page bloom-leaf-field min-h-screen">
+        <div className="bloom-container py-12">
+          <JourneyState busy title="Loading dispensary…">
+            <p>Gathering location, offers, and inventory.</p>
+          </JourneyState>
         </div>
       </div>
     )
   }
 
-  if (error || !dispensary) {
+  if (!dispensary) {
     return (
-      <div className="min-h-screen bg-groovy-cream flex items-center justify-center">
-        <div className="card-sticker p-10 max-w-sm text-center">
-          <CannabisLeaf size={56} color="#9CA3AF" className="mx-auto mb-4" variant="stalk" />
-          <h2 className="font-display font-bold text-xl text-groovy-ink mb-4">{error || 'Dispensary not found'}</h2>
-          <Link href="/dispensaries" className="btn-groovy-teal">
-            ← Back to Dispensaries
-          </Link>
+      <div className="bloom-page bloom-leaf-field min-h-screen">
+        <div className="bloom-container py-12">
+          <JourneyState
+            error
+            title={error === 'missing' ? 'This dispensary could not be found' : 'Dispensary details could not be loaded'}
+          >
+            <p>
+              {error === 'missing'
+                ? 'The location may have changed. Browse available dispensaries to continue.'
+                : 'Try loading this dispensary again. No detail or inventory data is shown until it responds.'}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              {error !== 'missing' && (
+                <button type="button" className="bloom-button" onClick={() => setRetry((value) => value + 1)}>Try again</button>
+              )}
+              <Link href="/dispensaries" className="bloom-button-secondary">Browse dispensaries</Link>
+            </div>
+          </JourneyState>
         </div>
       </div>
     )
   }
+
+  const destination = dispensaryDestination(dispensary.website)
 
   return (
-    <div className="min-h-screen bg-groovy-cream">
-      {/* Breadcrumb */}
-      <div className="bg-white border-b-2 border-stone-200">
-        <div className="max-w-4xl mx-auto px-4 py-3">
-          <nav className="text-sm font-body text-stone-500 flex items-center gap-2">
-            <Link href="/" className="hover:text-groovy-teal transition-colors">Home</Link>
-            <span>/</span>
-            <Link href="/dispensaries" className="hover:text-groovy-teal transition-colors">Dispensaries</Link>
-            <span>/</span>
-            <span className="text-groovy-ink font-semibold truncate">{dispensary.name}</span>
+    <div className="bloom-page bloom-leaf-field min-h-screen">
+      <section className="relative isolate min-h-[16rem] overflow-hidden border-b border-bloom-cream/20">
+        <Image
+          src="/images/mountain-bloom/groovy-van-hero.jpg"
+          alt=""
+          aria-hidden="true"
+          fill
+          priority
+          unoptimized
+          sizes="100vw"
+          className="object-cover object-[center_38%]"
+        />
+        <div aria-hidden="true" className="bloom-hero-scrim" />
+        <div className="bloom-container relative z-10 py-7 sm:py-10">
+          <nav aria-label="Breadcrumb" className="text-sm text-bloom-cream/80">
+            <Link href="/" className="underline underline-offset-4 hover:text-bloom-mustard">Home</Link>
+            <span aria-hidden="true"> / </span>
+            <Link href="/dispensaries" className="underline underline-offset-4 hover:text-bloom-mustard">Dispensaries</Link>
+            <span aria-hidden="true"> / </span>
+            <span>{dispensary.name}</span>
           </nav>
-        </div>
-      </div>
 
-      {/* Dispensary Hero — cobalt-to-teal gradient */}
-      <div
-        className="border-b-4 border-groovy-ink relative overflow-hidden"
-        style={{
-          background: 'linear-gradient(135deg, #2563EB 0%, #0D9488 60%, #0F766E 100%)',
-          filter: 'saturate(110%) contrast(105%)',
-        }}
-      >
-        {/* Decorative leaves */}
-        <div className="absolute right-4 top-6 opacity-20 hidden md:block">
-          <CannabisLeaf size={80} color="#FFF8EE" rotate={25} variant="stalk" />
-        </div>
-        <div className="absolute left-8 bottom-0 opacity-15 hidden md:block">
-          <CannabisLeaf size={56} color="#FFF8EE" rotate={-20} />
-        </div>
-        <div className="absolute right-32 top-4 opacity-15 hidden lg:block">
-          <CannabisLeaf size={40} color="#FFF8EE" rotate={10} variant="sprig" />
-        </div>
-
-        <div className="relative max-w-4xl mx-auto px-4 py-10">
-          <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-6">
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
             <div>
-              <h1
-                className="font-display font-bold text-white leading-tight"
-                style={{
-                  fontSize: 'clamp(2rem, 5vw, 3.5rem)',
-                  WebkitTextStroke: '1.5px rgba(28,25,23,0.25)',
-                }}
-              >
-                {dispensary.name}
-              </h1>
-              <p className="font-body text-white/80 mt-2 flex items-center gap-2">
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-                {dispensary.location}
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-bloom-mustard">Dispensary inventory</p>
+              <h1 className="bloom-title mt-2 text-5xl sm:text-6xl">{dispensary.name}</h1>
+              <p className="mt-4 text-bloom-cream/90">
+                {dispensary.location || 'Location not reported'}
+                {dispensary.hours ? ` · ${dispensary.hours}` : ' · Hours not reported'}
               </p>
-              {dispensary.hours && (
-                <p className="font-body text-white/70 mt-1 flex items-center gap-2 text-sm">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  {dispensary.hours}
-                </p>
-              )}
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-bloom-cream/80">
+                Inventory and offers can change. Confirm eligibility, availability, taxes, and final price with the dispensary.
+              </p>
             </div>
-
-            {dispensary.website && (
-              <a
-                href={dispensary.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-shrink-0 inline-flex items-center gap-2 font-display font-bold px-5 py-3 bg-groovy-sun text-groovy-ink rounded-2xl border-2 border-groovy-ink shadow-[4px_4px_0px_#1C1917] hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_#1C1917] transition-all duration-150"
-              >
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-                Visit Website
-              </a>
+            {destination && (
+              <div className="flex max-w-xs flex-col items-start gap-3">
+                <a href={destination} target="_blank" rel="noopener noreferrer" className="bloom-button">
+                  Visit dispensary website <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> — opens in a new tab</span>
+                </a>
+                <p className="text-xs leading-relaxed text-bloom-cream/80">
+                  Opens the dispensary site in a new tab. Purchases happen there, not on Mountain Bloom.
+                </p>
+              </div>
             )}
           </div>
 
-          {/* Stats */}
-          <div className="grid grid-cols-3 gap-3 mt-8">
-            <div className="bg-white/20 backdrop-blur-sm border-2 border-white/30 rounded-2xl p-4">
-              <p className="font-body text-white/70 text-xs">Products</p>
-              <p className="font-display font-bold text-2xl text-groovy-sun">{dispensary.product_count}</p>
+          <dl className="mt-8 grid max-w-xl grid-cols-2 gap-3">
+            <div className="rounded-[1.25rem] border border-bloom-cream/25 bg-bloom-navy/50 p-4 backdrop-blur">
+              <dt className="text-xs font-bold uppercase tracking-wider text-bloom-cream/75">In-stock listings</dt>
+              <dd className="mt-1 text-2xl font-bold tabular-nums">{dispensary.product_count}</dd>
             </div>
-            <div className="bg-white/20 backdrop-blur-sm border-2 border-white/30 rounded-2xl p-4">
-              <p className="font-body text-white/70 text-xs">Active Deals</p>
-              <p className="font-display font-bold text-2xl text-white">{dispensary.promotions.length}</p>
+            <div className="rounded-[1.25rem] border border-bloom-cream/25 bg-bloom-navy/50 p-4 backdrop-blur">
+              <dt className="text-xs font-bold uppercase tracking-wider text-bloom-cream/75">Current offers</dt>
+              <dd className="mt-1 text-2xl font-bold tabular-nums">{dispensary.promotions.length}</dd>
             </div>
-            <div className="bg-white/20 backdrop-blur-sm border-2 border-white/30 rounded-2xl p-4">
-              <p className="font-body text-white/70 text-xs">License</p>
-              <div className="flex items-center gap-1.5 mt-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-groovy-sun flex-shrink-0"></span>
-                <p className="font-display font-bold text-base text-white">Active</p>
-              </div>
-            </div>
-          </div>
+          </dl>
         </div>
-      </div>
+      </section>
 
-      {/* Main Content */}
-      <div className="max-w-4xl mx-auto px-4 py-10">
-
-        {/* Promotions */}
-        {dispensary.promotions.length > 0 && (
-          <section className="mb-12">
-            <div className="flex items-center gap-3 mb-5">
-              <CannabisLeaf size={24} color="#F97316" rotate={-10} />
-              <h2 className="font-display font-bold text-2xl text-groovy-ink">Current Promotions & Deals</h2>
-            </div>
-            <CurrentPromotions promotions={dispensary.promotions} />
+      <section className="bloom-warm-surface">
+        <div className="bloom-container space-y-12 py-8 sm:py-12">
+          <section aria-labelledby="offers-title">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Dispensary-reported</p>
+            <h2 id="offers-title" className="bloom-title mt-2 text-4xl">Current offers</h2>
+            <div className="mt-5"><CurrentPromotions promotions={dispensary.promotions} /></div>
           </section>
-        )}
 
-        {/* Inventory */}
-        <section className="mb-12">
-          <div className="flex items-center gap-3 mb-5">
-            <CannabisLeaf size={24} color="#0D9488" rotate={10} variant="stalk" />
-            <h2 className="font-display font-bold text-2xl text-groovy-ink">Inventory</h2>
-          </div>
-          <DispensaryInventory dispensaryId={dispensaryId} />
-        </section>
-      </div>
+          <section aria-labelledby="inventory-title">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Compare product details</p>
+            <h2 id="inventory-title" className="bloom-title mt-2 text-4xl">Inventory</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-bloom-ink/85">
+              These are current in-stock listings returned by the dispensary inventory API. Select a product to compare the same package across locations.
+            </p>
+            <div className="mt-6"><DispensaryInventory dispensaryId={dispensaryId} /></div>
+          </section>
+        </div>
+      </section>
     </div>
   )
 }

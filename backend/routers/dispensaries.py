@@ -7,11 +7,13 @@ from models import Dispensary, Price, Product, Promotion
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
+# Endpoints here are plain functions, not async: they make blocking database calls,
+# and FastAPI runs plain functions side by side in threads.
 router = APIRouter(prefix="/api/dispensaries", tags=["dispensaries"])
 
 
 @router.get("/")
-async def list_dispensaries(
+def list_dispensaries(
     db: Session = Depends(get_db),
     limit: int = Query(50, ge=1, le=100),
     skip: int = Query(0, ge=0)
@@ -30,44 +32,40 @@ async def list_dispensaries(
 
     dispensaries = db.query(Dispensary).offset(skip).limit(limit).all()
 
+    # Count distinct products in stock at each dispensary
+    product_counts = dict(
+        db.query(Price.dispensary_id, func.count(func.distinct(Price.product_id)))
+        .filter(Price.in_stock.is_(True))
+        .group_by(Price.dispensary_id)
+        .all()
+    )
+
+    # Count active promotions
+    current_time = datetime.utcnow()
+    promo_counts = dict(
+        db.query(Promotion.dispensary_id, func.count(Promotion.id))
+        .filter(
+            Promotion.is_active.is_(True),
+            Promotion.start_date <= current_time,
+            or_(
+                Promotion.end_date.is_(None),
+                Promotion.end_date > current_time
+            )
+        )
+        .group_by(Promotion.dispensary_id)
+        .all()
+    )
+
     results = []
     for disp in dispensaries:
-        # Count distinct products in stock at this dispensary
-        product_count = (
-            db.query(func.count(func.distinct(Price.product_id)))
-            .filter(
-                Price.dispensary_id == disp.id,
-                Price.in_stock == True
-            )
-            .scalar()
-        )
-
-        # Count active promotions
-        current_time = datetime.utcnow()
-        promo_count = (
-            db.query(func.count(Promotion.id))
-            .filter(
-                and_(
-                    Promotion.dispensary_id == disp.id,
-                    Promotion.is_active == True,
-                    Promotion.start_date <= current_time,
-                    or_(
-                        Promotion.end_date == None,
-                        Promotion.end_date > current_time
-                    )
-                )
-            )
-            .scalar()
-        )
-
         results.append({
             "id": str(disp.id),
             "name": disp.name,
             "location": disp.location,
             "hours": disp.hours,
             "website": disp.website,
-            "product_count": product_count or 0,
-            "active_promotions": promo_count or 0,
+            "product_count": product_counts.get(disp.id, 0),
+            "active_promotions": promo_counts.get(disp.id, 0),
             "created_at": disp.created_at.isoformat() if disp.created_at else None
         })
 
@@ -75,7 +73,7 @@ async def list_dispensaries(
 
 
 @router.get("/{dispensary_id}")
-async def get_dispensary_detail(
+def get_dispensary_detail(
     dispensary_id: str,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -151,7 +149,7 @@ async def get_dispensary_detail(
 
 
 @router.get("/{dispensary_id}/inventory")
-async def get_dispensary_inventory(
+def get_dispensary_inventory(
     dispensary_id: str,
     product_type: Optional[str] = None,
     in_stock_only: bool = True,
@@ -184,7 +182,12 @@ async def get_dispensary_inventory(
     # Build query for prices at this dispensary
     query = (
         db.query(Price)
-        .options(joinedload(Price.product).joinedload(Product.brand))
+        .options(
+            joinedload(Price.product).options(
+                joinedload(Product.brand),
+                joinedload(Product.master_product).joinedload(Product.brand),
+            )
+        )
         .filter(Price.dispensary_id == dispensary_id)
     )
 
@@ -209,7 +212,7 @@ async def get_dispensary_inventory(
         display_product = product
         parent_id = str(product.id)
         if not product.is_master and product.master_product_id:
-            parent = db.query(Product).filter(Product.id == product.master_product_id).first()
+            parent = product.master_product
             if parent:
                 display_product = parent
                 parent_id = str(parent.id)

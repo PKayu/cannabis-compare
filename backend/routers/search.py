@@ -1,17 +1,20 @@
 """Product search and autocomplete endpoints with fuzzy matching"""
+from collections import defaultdict
 from fastapi import APIRouter, Query, Depends, HTTPException
-from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import or_
+from sqlalchemy.orm import Session, aliased, joinedload
+from sqlalchemy import func, or_
 from database import get_db
 from models import Product, Brand, Price, Dispensary
 from rapidfuzz import fuzz
 from typing import List, Optional, Dict, Any
 
+# Endpoints here are plain functions, not async: they make blocking database calls,
+# and FastAPI runs plain functions side by side in threads.
 router = APIRouter(prefix="/api/products", tags=["products", "search"])
 
 
 @router.get("/search")
-async def search_products(
+def search_products(
     q: str = Query(..., min_length=2, description="Search query for product names or brands"),
     product_type: Optional[str] = Query(None, description="Filter by product type (Flower, Concentrate, Edible, etc.)"),
     min_price: Optional[float] = Query(None, ge=0, description="Minimum price filter"),
@@ -101,8 +104,8 @@ async def search_products(
     # Sort by relevance initially
     scored_products.sort(key=lambda x: x[1], reverse=True)
 
-    # Apply filters and gather price data
-    filtered = []
+    # Apply product filters
+    candidates = []
     for product, score in scored_products:
         # Filter by product type (case-insensitive)
         if product_type:
@@ -121,16 +124,32 @@ async def search_products(
         if max_cbd is not None and (product.cbd_percentage is None or product.cbd_percentage > max_cbd):
             continue
 
-        # Get prices across all variants for this parent product
-        variant_ids = [
-            v.id for v in
-            db.query(Product.id).filter(Product.master_product_id == product.id).all()
-        ]
-        price_product_ids = variant_ids if variant_ids else [product.id]
-        prices = db.query(Price).filter(
-            Price.product_id.in_(price_product_ids),
-            Price.in_stock == True
-        ).all()
+        candidates.append((product, score))
+
+    # Load variants and in-stock prices for every candidate at once: a query per
+    # product takes seconds when the database is across a network
+    variants_by_parent = defaultdict(list)
+    for variant in db.query(
+        Product.id, Product.master_product_id, Product.weight, Product.is_master
+    ).filter(Product.master_product_id.in_([product.id for product, _ in candidates])):
+        variants_by_parent[variant.master_product_id].append(variant)
+
+    # Prices belong to variants; a product without any is priced directly
+    parent_by_priced_id = {}
+    for product, _ in candidates:
+        for priced in variants_by_parent.get(product.id) or [product]:
+            parent_by_priced_id[priced.id] = product.id
+
+    prices_by_parent = defaultdict(list)
+    for price in db.query(Price.product_id, Price.amount, Price.dispensary_id).filter(
+        Price.product_id.in_(list(parent_by_priced_id)),
+        Price.in_stock.is_(True)
+    ):
+        prices_by_parent[parent_by_priced_id[price.product_id]].append(price)
+
+    filtered = []
+    for product, score in candidates:
+        prices = prices_by_parent.get(product.id)
 
         # Skip products with no prices
         if not prices:
@@ -170,12 +189,9 @@ async def search_products(
         max_price_val = max(p.amount for p in prices)
 
         # Collect available weights from variants
-        variants = db.query(Product).filter(
-            Product.master_product_id == product.id,
-            Product.is_master == False
-        ).all()
         available_weights = sorted(set(
-            v.weight for v in variants if v.weight
+            v.weight for v in variants_by_parent.get(product.id, [])
+            if v.weight and v.is_master is False
         ))
 
         results.append({
@@ -196,8 +212,78 @@ async def search_products(
     return results
 
 
+@router.get("/price-gaps")
+def get_price_gaps(
+    limit: int = Query(5, ge=1, le=20, description="Maximum products"),
+    db: Session = Depends(get_db)
+) -> List[Dict[str, Any]]:
+    """
+    Products whose same package is listed at different prices right now.
+
+    One per brand, widest gap first. A price more than twice the lowest is left
+    out: it is more likely two different products matched by mistake.
+
+    Args:
+        limit: Maximum number of products
+        db: Database session
+
+    Returns:
+        List of products with the package size and its lowest and highest price
+    """
+    lowest = func.min(Price.amount)
+    highest = func.max(Price.amount)
+    Parent = aliased(Product)
+    rows = (
+        db.query(
+            Parent.id, Parent.name, Parent.product_type, Parent.brand_id,
+            Brand.name.label("brand"), Product.weight,
+            lowest.label("min_price"), highest.label("max_price"),
+            func.count(Price.dispensary_id).label("dispensary_count"),
+            func.min(Price.last_updated).label("last_checked")
+        )
+        .select_from(Price)
+        .join(Product, Product.id == Price.product_id)
+        .join(Parent, Parent.id == Product.master_product_id)
+        .outerjoin(Brand, Brand.id == Parent.brand_id)
+        .filter(
+            Price.in_stock.is_(True),
+            Price.amount > 0,
+            Parent.is_active.is_(True),
+            Product.weight.isnot(None),
+            Parent.product_type != "hardware"
+        )
+        .group_by(
+            Parent.id, Parent.name, Parent.product_type, Parent.brand_id,
+            Brand.name, Product.id, Product.weight
+        )
+        .having(highest > lowest, highest <= lowest * 2)
+        .all()
+    )
+
+    gaps = []
+    brands = set()
+    for row in sorted(rows, key=lambda r: (r.min_price - r.max_price, r.name)):
+        if row.brand_id and row.brand_id in brands:
+            continue
+        brands.add(row.brand_id)
+        gaps.append({
+            "id": str(row.id),
+            "name": row.name,
+            "brand": row.brand,
+            "type": row.product_type,
+            "weight": row.weight,
+            "min_price": float(row.min_price),
+            "max_price": float(row.max_price),
+            "dispensary_count": row.dispensary_count,
+            "last_checked": row.last_checked.isoformat() if row.last_checked else None
+        })
+        if len(gaps) == limit:
+            break
+    return gaps
+
+
 @router.get("/autocomplete")
-async def autocomplete_products(
+def autocomplete_products(
     q: str = Query(..., min_length=2, description="Autocomplete query"),
     limit: int = Query(10, ge=1, le=20, description="Maximum suggestions"),
     db: Session = Depends(get_db)

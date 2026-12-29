@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Concept 1 — Terminal · Utah Cannabis Compare</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+  --orange: #D95F18;
+  --red: #C0392B;
+  --gold: #EFAF00;
+  --avocado: #6B7F3A;
+  --choc: #3E2B1F;
+  --cream: #F6EFE3;
+  --ink: #1C1917;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Archivo', system-ui, sans-serif;
+  background: var(--cream);
+  color: var(--ink);
+  overflow-x: hidden;
+}
+
+/* ── Compliance strip ── */
+.compliance {
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 8px 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.compliance .sq { width: 10px; height: 10px; background: var(--orange); flex-shrink: 0; }
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 40px;
+  border-bottom: 3px solid var(--ink);
+}
+.logo { display: flex; align-items: center; gap: 14px; }
+.logo-mark {
+  width: 44px; height: 44px;
+  background: var(--orange);
+  display: flex; align-items: center; justify-content: center;
+}
+.logo-text {
+  font-weight: 900;
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.logo-text span { color: var(--orange); }
+nav { display: flex; gap: 32px; }
+nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+nav a:hover { color: var(--orange); }
+
+/* ── Hero ── */
+.hero {
+  position: relative;
+  padding: 90px 40px 110px;
+  overflow: hidden;
+}
+.hero-arc {
+  position: absolute;
+  top: 0; right: 0;
+  width: min(58vw, 780px);
+  height: auto;
+  pointer-events: none;
+}
+.hero-inner { position: relative; max-width: 1200px; margin: 0 auto; }
+.hero .kicker {
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--red);
+  margin-bottom: 22px;
+}
+.hero h1 {
+  font-weight: 900;
+  font-size: clamp(52px, 8.5vw, 120px);
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  max-width: 12ch;
+}
+.hero h1 .accent { color: var(--orange); }
+.hero p.sub {
+  margin-top: 28px;
+  font-size: 18px;
+  font-weight: 500;
+  max-width: 44ch;
+  line-height: 1.55;
+}
+.searchbar {
+  margin-top: 44px;
+  display: flex;
+  max-width: 620px;
+  border: 3px solid var(--ink);
+  background: #fff;
+}
+.searchbar input {
+  flex: 1;
+  border: none;
+  outline: none;
+  padding: 20px 22px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  background: transparent;
+  min-width: 0;
+}
+.searchbar button {
+  border: none;
+  background: var(--orange);
+  color: #fff;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0 34px;
+  cursor: pointer;
+  border-left: 3px solid var(--ink);
+}
+.searchbar button:hover { background: var(--red); }
+
+/* ── Wayfinding features ── */
+.features {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 30px 40px 100px;
+}
+.features-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 3px solid var(--ink);
+  padding-top: 22px;
+  margin-bottom: 48px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.features-head h2 {
+  font-weight: 900;
+  font-size: clamp(28px, 4vw, 44px);
+  text-transform: uppercase;
+  letter-spacing: -0.01em;
+}
+.features-head .idx {
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--choc);
+}
+.fgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.fcard { position: relative; padding: 62px 0 0 64px; min-height: 200px; }
+/* L-shaped corner stripes (bend 90° around the corner) */
+.fcard .bend { position: absolute; top: 0; left: 0; width: 120px; height: 120px; }
+.fcard h3 {
+  font-weight: 800;
+  font-size: 22px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+.fcard .num {
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0.15em;
+  color: var(--orange);
+  display: block;
+  margin-bottom: 14px;
+}
+.fcard p { font-size: 15px; line-height: 1.6; color: #44403C; max-width: 30ch; }
+
+/* ── Price comparison ── */
+.compare {
+  background: #fff;
+  border-top: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+}
+.compare-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 80px 40px;
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: 60px;
+  align-items: center;
+}
+.bignum-wrap { text-align: left; }
+.bignum-label {
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--avocado);
+}
+.bignum {
+  font-weight: 900;
+  font-size: clamp(120px, 16vw, 210px);
+  line-height: 0.85;
+  color: var(--gold);
+  letter-spacing: -0.04em;
+  -webkit-text-stroke: 3px var(--ink);
+}
+.bignum-sub { margin-top: 12px; font-weight: 600; font-size: 15px; }
+.ptable-head { margin-bottom: 20px; }
+.ptable-head .cat {
+  display: inline-block;
+  background: var(--avocado);
+  color: var(--cream);
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  margin-bottom: 10px;
+}
+.ptable-head h3 { font-weight: 900; font-size: 30px; text-transform: uppercase; }
+.ptable { width: 100%; border-collapse: collapse; }
+.ptable tr { border-top: 2px solid var(--ink); }
+.ptable tr:last-child { border-bottom: 2px solid var(--ink); }
+.ptable td { padding: 16px 12px; font-size: 15px; font-weight: 600; }
+.ptable td.disp { font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+.ptable td.loc { color: #78716C; font-weight: 500; }
+.ptable td.price { font-weight: 900; font-size: 22px; text-align: right; }
+.ptable td.price.best { color: var(--orange); }
+.chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  color: #fff;
+}
+.chip.in { background: var(--avocado); }
+.chip.low { background: var(--gold); color: var(--ink); }
+.chip.out { background: var(--red); }
+
+/* ── Dispensary band ── */
+.dispband {
+  background: var(--choc);
+  color: var(--cream);
+  position: relative;
+  overflow: hidden;
+}
+.dispband .stripe-run {
+  position: absolute;
+  left: 0; right: 0; top: 54px;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+}
+.dispband .stripe-run i { flex: 1; display: block; }
+.dispband-inner {
+  position: relative;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 160px 40px 80px;
+  display: flex;
+  gap: 48px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dispband h2 {
+  font-weight: 900;
+  font-size: clamp(32px, 4.5vw, 54px);
+  text-transform: uppercase;
+  line-height: 1;
+  max-width: 14ch;
+}
+.dispband h2 .accent { color: var(--gold); }
+.dispband p { margin-top: 18px; font-size: 16px; line-height: 1.6; max-width: 42ch; color: #E7D9CB; }
+.dispband .cta {
+  display: inline-block;
+  margin-top: 30px;
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 18px 34px;
+}
+.dispband .cta:hover { background: var(--orange); color: #fff; }
+.photo-row { display: flex; gap: 24px; flex: 1; justify-content: flex-end; flex-wrap: wrap; }
+.photo-circle {
+  width: 190px; height: 190px;
+  border-radius: 50%;
+  border: 4px solid var(--cream);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+.photo-circle .cap {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.15em;
+  text-transform: uppercase; opacity: 0.85; padding: 0 20px;
+}
+
+/* ── Footer ── */
+footer { background: var(--ink); color: var(--cream); }
+.foot-stripes { display: flex; height: 18px; }
+.foot-stripes i { flex: 1; }
+.foot-inner {
+  max-width: 1200px; margin: 0 auto;
+  padding: 44px 40px;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 32px; flex-wrap: wrap;
+}
+.foot-inner .fl { font-weight: 900; font-size: 16px; letter-spacing: 0.14em; text-transform: uppercase; }
+.foot-inner p { font-size: 12px; line-height: 1.7; color: #A8A29E; max-width: 60ch; }
+
+@media (max-width: 900px) {
+  header { padding: 16px 20px; }
+  nav { display: none; }
+  .hero { padding: 60px 20px 70px; }
+  .hero-arc { opacity: 0.35; }
+  .features { padding: 20px 20px 70px; }
+  .fgrid { grid-template-columns: 1fr; }
+  .compare-inner { grid-template-columns: 1fr; padding: 56px 20px; gap: 36px; }
+  .dispband-inner { padding: 130px 20px 60px; }
+  .photo-row { justify-content: flex-start; }
+  .ptable td.loc { display: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Compliance strip -->
+<div class="compliance">
+  <span class="sq"></span>
+  Informational purposes only. Does not sell, advertise, or promote controlled substances. All data is educational and provided in compliance with Utah law.
+</div>
+
+<header>
+  <div class="logo">
+    <div class="logo-mark">
+      <!-- flat geometric leaf -->
+      <svg width="28" height="28" viewBox="-32 -60 64 68">
+        <g fill="#F6EFE3">
+          <path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z"/>
+          <path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z" transform="rotate(35)" />
+          <path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z" transform="rotate(-35)"/>
+          <path d="M0,0 C4,-13 4,-30 0,-40 C-4,-30 -4,-13 0,0Z" transform="rotate(70)"/>
+          <path d="M0,0 C4,-13 4,-30 0,-40 C-4,-30 -4,-13 0,0Z" transform="rotate(-70)"/>
+          <rect x="-1.5" y="0" width="3" height="8"/>
+        </g>
+      </svg>
+    </div>
+    <div class="logo-text">Utah Cannabis<br><span>Compare</span></div>
+  </div>
+  <nav>
+    <a href="#">Products</a>
+    <a href="#">Dispensaries</a>
+    <a href="#">Deals</a>
+    <a href="#">Watchlist</a>
+    <a href="#">Sign in</a>
+  </nav>
+</header>
+
+<!-- Hero with giant quarter-circle stripe arc -->
+<section class="hero">
+  <svg class="hero-arc" viewBox="0 0 700 700" aria-hidden="true">
+    <!-- concentric quarter rings anchored at top-right corner -->
+    <g>
+      <path d="M700,0 L700,700 A700,700 0 0 0 0,0 Z" fill="#3E2B1F"/>
+      <path d="M700,0 L700,580 A580,580 0 0 0 120,0 Z" fill="#6B7F3A"/>
+      <path d="M700,0 L700,460 A460,460 0 0 0 240,0 Z" fill="#EFAF00"/>
+      <path d="M700,0 L700,340 A340,340 0 0 0 360,0 Z" fill="#C0392B"/>
+      <path d="M700,0 L700,220 A220,220 0 0 0 480,0 Z" fill="#D95F18"/>
+      <path d="M700,0 L700,100 A100,100 0 0 0 600,0 Z" fill="#F6EFE3"/>
+    </g>
+  </svg>
+  <div class="hero-inner">
+    <div class="kicker">Utah Medical Cannabis · Price Terminal</div>
+    <h1>Find the best <span class="accent">cannabis prices.</span></h1>
+    <p class="sub">Compare real-time pricing across every licensed Utah dispensary. Save money. Read community reviews. All in one place.</p>
+    <div class="searchbar">
+      <input type="text" placeholder="Search products, strains, brands…">
+      <button>Search</button>
+    </div>
+  </div>
+</section>
+
+<!-- Wayfinding feature cards -->
+<section class="features">
+  <div class="features-head">
+    <h2>Everything you need</h2>
+    <span class="idx">SECTIONS 01 — 03</span>
+  </div>
+  <div class="fgrid">
+    <div class="fcard">
+      <svg class="bend" viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M120,0 L0,0 L0,120 L14,120 L14,14 L120,14 Z" fill="#D95F18"/>
+        <path d="M120,14 L14,14 L14,120 L28,120 L28,28 L120,28 Z" fill="#EFAF00"/>
+        <path d="M120,28 L28,28 L28,120 L42,120 L42,42 L120,42 Z" fill="#6B7F3A"/>
+      </svg>
+      <span class="num">01 /</span>
+      <h3>Compare Prices</h3>
+      <p>Real-time pricing from all Utah dispensaries. See stock status and find the best deal before you go.</p>
+    </div>
+    <div class="fcard">
+      <svg class="bend" viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M120,0 L0,0 L0,120 L14,120 L14,14 L120,14 Z" fill="#C0392B"/>
+        <path d="M120,14 L14,14 L14,120 L28,120 L28,28 L120,28 Z" fill="#D95F18"/>
+        <path d="M120,28 L28,28 L28,120 L42,120 L42,42 L120,42 Z" fill="#EFAF00"/>
+      </svg>
+      <span class="num">02 /</span>
+      <h3>Read Reviews</h3>
+      <p>Community reviews for strains and brands. Filter by effects, taste, and value to find what works for you.</p>
+    </div>
+    <div class="fcard">
+      <svg class="bend" viewBox="0 0 120 120" aria-hidden="true">
+        <path d="M120,0 L0,0 L0,120 L14,120 L14,14 L120,14 Z" fill="#6B7F3A"/>
+        <path d="M120,14 L14,14 L14,120 L28,120 L28,28 L120,28 Z" fill="#3E2B1F"/>
+        <path d="M120,28 L28,28 L28,120 L42,120 L42,42 L120,42 Z" fill="#EFAF00"/>
+      </svg>
+      <span class="num">03 /</span>
+      <h3>Price Alerts</h3>
+      <p>Watchlist your favorite products and get notified when prices drop or deals go live.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Price comparison sample -->
+<section class="compare">
+  <div class="compare-inner">
+    <div class="bignum-wrap">
+      <div class="bignum-label">Today's best price</div>
+      <div class="bignum">$26</div>
+      <div class="bignum-sub">Blue Dream · 3.5g Flower<br>WholesomeCo — Bountiful, UT</div>
+    </div>
+    <div>
+      <div class="ptable-head">
+        <span class="cat">Flower · 3.5g</span>
+        <h3>Blue Dream — Price Check</h3>
+      </div>
+      <table class="ptable">
+        <tr>
+          <td class="disp">WholesomeCo</td>
+          <td class="loc">Bountiful</td>
+          <td><span class="chip in">In stock</span></td>
+          <td class="price best">$26.00</td>
+        </tr>
+        <tr>
+          <td class="disp">Dragonfly Wellness</td>
+          <td class="loc">Salt Lake City</td>
+          <td><span class="chip in">In stock</span></td>
+          <td class="price">$30.00</td>
+        </tr>
+        <tr>
+          <td class="disp">Beehive Farmacy</td>
+          <td class="loc">Salt Lake City</td>
+          <td><span class="chip low">Low stock</span></td>
+          <td class="price">$32.00</td>
+        </tr>
+        <tr>
+          <td class="disp">Curaleaf</td>
+          <td class="loc">Provo</td>
+          <td><span class="chip out">Out of stock</span></td>
+          <td class="price">$35.00</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- Dispensary band with photo windows -->
+<section class="dispband">
+  <div class="stripe-run" aria-hidden="true">
+    <i style="background:#D95F18"></i>
+    <i style="background:#EFAF00"></i>
+    <i style="background:#C0392B"></i>
+  </div>
+  <div class="dispband-inner">
+    <div>
+      <h2>Every dispensary. <span class="accent">One search.</span></h2>
+      <p>We track pricing across Utah's licensed medical dispensaries so you always know who has the best price near you.</p>
+      <a class="cta" href="#">View all dispensaries</a>
+    </div>
+    <div class="photo-row">
+      <div class="photo-circle" style="background:#D95F18">
+        <svg width="52" height="52" viewBox="-32 -60 64 68"><g fill="#F6EFE3"><path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z"/><path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z" transform="rotate(35)"/><path d="M0,0 C5,-18 5,-42 0,-56 C-5,-42 -5,-18 0,0Z" transform="rotate(-35)"/><path d="M0,0 C4,-13 4,-30 0,-40 C-4,-30 -4,-13 0,0Z" transform="rotate(70)"/><path d="M0,0 C4,-13 4,-30 0,-40 C-4,-30 -4,-13 0,0Z" transform="rotate(-70)"/><rect x="-1.5" y="0" width="3" height="8"/></g></svg>
+        <span class="cap">Product photo goes here</span>
+      </div>
+      <div class="photo-circle" style="background:#6B7F3A">
+        <svg width="52" height="52" viewBox="0 0 52 52"><rect x="14" y="10" width="24" height="32" rx="4" fill="#F6EFE3"/><rect x="18" y="4" width="16" height="8" rx="2" fill="#F6EFE3"/></svg>
+        <span class="cap">Storefront photo goes here</span>
+      </div>
+      <div class="photo-circle" style="background:#EFAF00; color:#1C1917">
+        <svg width="52" height="52" viewBox="0 0 52 52"><circle cx="26" cy="26" r="18" fill="none" stroke="#1C1917" stroke-width="4"/><path d="M26 14 v12 l9 6" fill="none" stroke="#1C1917" stroke-width="4" stroke-linecap="round"/></svg>
+        <span class="cap">Deal of the day photo</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="foot-stripes" aria-hidden="true">
+    <i style="background:#D95F18"></i>
+    <i style="background:#C0392B"></i>
+    <i style="background:#EFAF00"></i>
+    <i style="background:#6B7F3A"></i>
+    <i style="background:#3E2B1F"></i>
+  </div>
+  <div class="foot-inner">
+    <div class="fl">Utah Cannabis Compare</div>
+    <p>Informational purposes only. This site does not sell, advertise, or promote controlled substances. All pricing data is educational and provided in compliance with Utah law. Medical cannabis is available only to qualified Utah patients with a valid medical cannabis card.</p>
+  </div>
+</footer>
+
+</body>
+</html>

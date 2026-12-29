@@ -14,6 +14,7 @@
 - [x] Create and validate a project-specific UI design skill.
 - [x] Link the UX package from repository instructions and documentation index.
 - [x] Centralize compliance messaging in the production shell with focused test coverage.
+- [x] Move the shared compliance notice into the footer while preserving COMP-01 copy and accessibility.
 
 ## Journey 1: discovery and product evaluation
 
@@ -34,9 +35,27 @@
 - [ ] Resolve or disposition 11 pre-existing full-suite test failures before approval.
 - [ ] Complete assistive-technology and authenticated live integration verification before pilot approval.
 
+## Journey 2: dispensary exploration and inventory
+
+- [x] Load the pilot handoff, UX authority, active-task record, and current production route/API contracts.
+- [x] Define the supported scope: DISP-01 directory, DISP-02 detail/promotions, and DISP-03 inventory.
+- [x] Add production-shaped presentation contracts (migration-focused tests still pending).
+- [x] Migrate directory, detail, promotion, and inventory states to Mountain Bloom without altering API/auth/route behavior.
+- [x] Validate directory/detail/inventory loading, empty, error, filter, sort, and product-navigation states at four viewports; manual assistive-tech and real-data extremes remain approval gates.
+- [x] Record a dispensary-journey handoff with validation evidence and remaining approval gates.
+
+## Journey 3: saved products and authentication recovery
+
+- [x] Inventory watchlist, auth callback, protected-route, API, and backend contracts.
+- [x] Define SAVE-01/AUTH-01 correctness scope and pending-intent safety boundary.
+- [x] Add an authenticated in-place watchlist settings update with focused backend coverage.
+- [x] Replace remove/re-add threshold updates and expose recoverable pending/error states.
+- [x] Replay a short-lived, product-specific pending save after successful authentication.
+- [ ] Migrate the watchlist, login, and callback presentation to Mountain Bloom.
+- [ ] Validate signed-out return, replay, save/remove, threshold update, empty/error/loading states, and responsive evidence.
+- [ ] Record the account/watchlist journey handoff.
+
 ## Later journeys
 
-- [ ] Migrate dispensary directory, detail, promotions, and inventory.
-- [ ] Migrate watchlist and signed-out recovery.
 - [ ] Migrate profile and notification preferences using production-supported settings only.
 - [ ] Complete end-to-end accessibility and route compatibility review.

@@ -133,7 +133,7 @@ Frontend Display Results
 **Product**
 - id (UUID, Primary Key)
 - name (String) - Strain name
-- product_type (String) - lowercase values: flower, vaporizer, tincture, edible, topical, concentrate
+- product_type (String) - lowercase values: flower, vape, tincture, edible, topical, concentrate
 - thc_percentage (Float) - Optional
 - cbd_percentage (Float) - Optional
 - brand_id (UUID, Foreign Key)
@@ -142,7 +142,7 @@ Frontend Display Results
 - weight (String, Optional) - Display weight label (e.g., "3.5g", "1oz") -- only on variants
 - weight_grams (Float, Optional) - Normalized weight in grams (e.g., 3.5, 28.0) -- only on variants
 
-**Product Type Standards**: All product types must use lowercase values to ensure consistency between scrapers, seed data, and frontend filters. Valid types: `flower`, `vaporizer`, `tincture`, `edible`, `topical`, `concentrate`.
+**Product Type Standards**: All product types must use lowercase values to ensure consistency between scrapers, seed data, and frontend filters. Valid types: `flower`, `vape`, `tincture`, `edible`, `topical`, `concentrate`.
 
 **Parent/Variant Hierarchy**: Products use a self-referential parent/variant model. Parent products (`is_master=True`) represent the canonical strain and have no weight fields. Variant products (`is_master=False`) represent a specific weight of that strain and point to their parent via `master_product_id`. Reviews attach to parents; prices attach to variants. The self-referential relationship is defined as `Product.variants` (backref from parent to children) and `Product.master_product` (from variant to parent).
 
@@ -189,6 +189,7 @@ Frontend Display Results
 - `GET /api/products` - List with filtering/pagination
 - `GET /api/products/{id}` - Get product details
 - `GET /api/products/search?q=...` - Search functionality
+- `GET /api/products/price-gaps` - Same package listed at different prices (homepage board)
 - `POST /api/products` - Admin only: Create product
 - `PUT /api/products/{id}` - Admin only: Update product
 

@@ -1,4 +1,5 @@
 """Product detail and price comparison endpoints"""
+from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_
@@ -8,11 +9,13 @@ from rapidfuzz import fuzz
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional
 
+# Endpoints here are plain functions, not async: they make blocking database calls,
+# and FastAPI runs plain functions side by side in threads.
 router = APIRouter(prefix="/api/products", tags=["products"])
 
 
 @router.get("/{product_id}")
-async def get_product(
+def get_product(
     product_id: str,
     db: Session = Depends(get_db)
 ) -> Dict[str, Any]:
@@ -86,7 +89,7 @@ async def get_product(
 
 
 @router.get("/{product_id}/prices")
-async def get_price_comparison(
+def get_price_comparison(
     product_id: str,
     db: Session = Depends(get_db)
 ) -> List[Dict[str, Any]]:
@@ -227,7 +230,7 @@ async def get_price_comparison(
 
 
 @router.get("/{product_id}/related")
-async def get_related_products(
+def get_related_products(
     product_id: str,
     limit: int = Query(8, ge=1, le=20, description="Maximum number of related products"),
     db: Session = Depends(get_db)
@@ -292,26 +295,29 @@ async def get_related_products(
     scored.sort(key=lambda x: x[1], reverse=True)
     top = scored[:limit]
 
+    # Load variants and in-stock prices for all of them at once
+    top_ids = [p.id for p, _ in top]
+    parent_by_priced_id = {
+        variant_id: parent_id for variant_id, parent_id in
+        db.query(Product.id, Product.master_product_id)
+        .filter(Product.master_product_id.in_(top_ids))
+    }
+    # A product without variants is priced directly
+    parents_with_variants = set(parent_by_priced_id.values())
+    parent_by_priced_id.update({i: i for i in top_ids if i not in parents_with_variants})
+
+    amounts_by_parent = defaultdict(list)
+    for priced_id, amount in db.query(Price.product_id, Price.amount).filter(
+        Price.product_id.in_(list(parent_by_priced_id)),
+        Price.in_stock.is_(True)
+    ):
+        amounts_by_parent[parent_by_priced_id[priced_id]].append(amount)
+
     results = []
     for p, similarity in top:
-        # Get price range across all variants
-        variant_ids = [
-            v.id for v in
-            db.query(Product.id).filter(Product.master_product_id == p.id).all()
-        ]
-        price_product_ids = variant_ids if variant_ids else [p.id]
-
-        prices = db.query(Price).filter(
-            Price.product_id.in_(price_product_ids),
-            Price.in_stock.is_(True)
-        ).all()
-
-        if prices:
-            min_price = min(price.amount for price in prices)
-            max_price = max(price.amount for price in prices)
-        else:
-            min_price = None
-            max_price = None
+        amounts = amounts_by_parent.get(p.id)
+        min_price = min(amounts) if amounts else None
+        max_price = max(amounts) if amounts else None
 
         results.append({
             "id": str(p.id),
@@ -329,7 +335,7 @@ async def get_related_products(
 
 
 @router.get("/{product_id}/pricing-history")
-async def get_pricing_history(
+def get_pricing_history(
     product_id: str,
     days: int = Query(30, ge=1, le=365),
     db: Session = Depends(get_db)

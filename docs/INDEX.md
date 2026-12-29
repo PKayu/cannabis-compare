@@ -106,6 +106,7 @@ Phase 3: Community (User System)
 | [Capability status](./ux/CAPABILITY-STATUS.md) | Supported, hidden, and future behavior |
 | [Acceptance gates](./ux/ACCEPTANCE-GATES.md) | Required approval evidence |
 | [Execution and handoff](./ux/EXECUTION-AND-HANDOFF.md) | Journey delivery workflow |
+| [Dispensary handoff](./ux/DISPENSARY-HANDOFF.md) | DISP-01/02/03 mapping, evidence, and open approval gates |
 
 ---
 

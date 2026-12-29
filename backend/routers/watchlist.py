@@ -1,7 +1,7 @@
 """Watchlist endpoints for managing user's watched products"""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from database import get_db
 from models import Watchlist, Product, Price, User
@@ -26,6 +26,13 @@ class WatchlistResponse(BaseModel):
     alert_on_price_drop: bool
     price_drop_threshold: Optional[float]
     created_at: str
+
+
+class WatchlistUpdate(BaseModel):
+    """Alert settings that can be updated without recreating the saved item."""
+    alert_on_stock: Optional[bool] = None
+    alert_on_price_drop: Optional[bool] = None
+    price_drop_threshold: Optional[float] = Field(default=None, ge=1, le=100)
 
 
 @router.post("/add")
@@ -97,6 +104,44 @@ async def remove_from_watchlist(
     db.commit()
 
     return {"status": "removed", "product_id": product_id}
+
+
+@router.patch("/{product_id}")
+async def update_watchlist_settings(
+    product_id: str,
+    data: WatchlistUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Update alert settings in place for an existing canonical watchlist item."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if product and not product.is_master and product.master_product_id:
+        product_id = product.master_product_id
+
+    item = db.query(Watchlist).filter(
+        Watchlist.user_id == current_user.id,
+        Watchlist.product_id == product_id
+    ).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Product not in watchlist")
+
+    updates = data.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="No watchlist settings provided")
+    for field, value in updates.items():
+        setattr(item, field, value)
+
+    db.commit()
+    db.refresh(item)
+    return {
+        "status": "updated",
+        "product_id": item.product_id,
+        "alert_settings": {
+            "alert_on_stock": item.alert_on_stock,
+            "alert_on_price_drop": item.alert_on_price_drop,
+            "price_drop_threshold": item.price_drop_threshold,
+        },
+    }
 
 
 @router.get("/", response_model=list[WatchlistResponse])

@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test'
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4010'
+const production = process.env.UX_PRODUCTION === '1'
+// Production tests get their own port so they never reuse a stale dev server
+const port = production ? 4012 : 4010
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || `http://localhost:${port}`
 const externalServer = process.env.E2E_EXTERNAL_SERVER === '1'
 
 export default defineConfig({
@@ -26,11 +29,11 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: externalServer ? undefined : {
-    command: process.env.UX_PRODUCTION === '1'
-      ? 'node node_modules/next/dist/bin/next start -p 4010'
+    command: production
+      ? 'node scripts/start-ux-production.js'
       : 'node node_modules/next/dist/bin/next dev -p 4010',
     url: `${baseURL}/products/search`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !production && !process.env.CI,
     timeout: 120000,
     env: {
       NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000',

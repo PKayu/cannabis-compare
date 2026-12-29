@@ -8,6 +8,14 @@
 # MCP configuration
 .mcp.json
 
+# Local agent/editor configuration and installed generic skills
+.claude/settings*.json
+.claude/skills/
+.agents/skills/*
+!.agents/skills/cannabis-compare-ui/
+!.agents/skills/cannabis-compare-ui/**
+skills-lock.json
+
 # Credentials and Secrets (NEVER COMMIT)
 SUPABASE_CREDENTIALS.md
 CREDENTIALS.md
@@ -50,6 +58,9 @@ logs/
 # Error messages and screenshots (development only)
 docs/error messages/
 docs/Screenshot*
+
+# Unreferenced design-export assets; add intentionally selected assets explicitly
+frontend/public/images/utah-cannabis-moab-ev-camp-hero*.png
 
 # Database
 *.db

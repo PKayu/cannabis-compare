@@ -80,6 +80,7 @@ export const api = {
     get: (id: string) => apiClient.get(`/api/products/${id}`),
     search: (params: any) => apiClient.get('/api/products/search', { params }),
     autocomplete: (q: string) => apiClient.get('/api/products/autocomplete', { params: { q } }),
+    priceGaps: () => apiClient.get('/api/products/price-gaps'),
     getPrices: (productId: string) => apiClient.get(`/api/products/${productId}/prices`),
     getRelated: (productId: string, limit?: number) =>
       apiClient.get(`/api/products/${productId}/related`, { params: { limit } }),
@@ -131,6 +132,8 @@ export const api = {
     add: (data: { product_id: string; alert_on_stock?: boolean; alert_on_price_drop?: boolean; price_drop_threshold?: number }) =>
       apiClient.post('/api/watchlist/add', data),
     remove: (productId: string) => apiClient.delete(`/api/watchlist/remove/${productId}`),
+    update: (productId: string, data: { alert_on_stock?: boolean; alert_on_price_drop?: boolean; price_drop_threshold?: number }) =>
+      apiClient.patch(`/api/watchlist/${productId}`, data),
     list: () => apiClient.get('/api/watchlist/'),
     check: (productId: string) => apiClient.get(`/api/watchlist/check/${productId}`),
   },

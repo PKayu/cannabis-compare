@@ -28,7 +28,7 @@ export default function ReviewsSection({ productId }: { productId: string }) {
   useEffect(() => { setShowForm(false) }, [productId])
   return <div className="bloom-panel p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-4"><h2 className="text-2xl font-bold">Community reviews</h2><button className="bloom-button-secondary" onClick={() => setShowForm(value => !value)} aria-expanded={showForm}>{showForm ? 'Close review form' : 'Write a review'}</button></div>
-    <p className="mt-3 text-sm text-bloom-muted">Personal experiences, not medical advice. Sign in to share your own.</p>
+    <p className="mt-3 text-sm text-bloom-ink/85">Personal experiences, not medical advice. Sign in to share your own.</p>
     {showForm && <div className="bloom-review-form mt-6"><ReviewForm productId={productId} onSubmit={() => { setShowForm(false); setRetry(value => value + 1) }} onCancel={() => setShowForm(false)} /></div>}
     <div className="my-6 grid gap-4 sm:grid-cols-2">
       <label className="text-sm font-bold">Filter by reported use<select value={filter} className="bloom-input mt-2" onChange={event => setFilter(event.target.value)}>
@@ -38,7 +38,7 @@ export default function ReviewsSection({ productId }: { productId: string }) {
     </div>
     {status === 'loading' ? <p role="status" className="py-8">Loading community reviews…</p>
       : status === 'error' ? <div role="alert"><p>Reviews could not be loaded.</p><button className="bloom-button-secondary mt-4" onClick={() => setRetry(value => value + 1)}>Retry reviews</button></div>
-      : !reviews.length ? <p role="status" className="border-t border-bloom-line py-8 text-bloom-muted">{filter ? 'No reviews for this reported use. Choose all reviews to broaden the results.' : 'No reviews yet. Share your experience when you’re ready.'}</p>
+      : !reviews.length ? <p role="status" className="border-t border-bloom-line py-8 text-bloom-ink/85">{filter ? 'No reviews for this reported use. Choose all reviews to broaden the results.' : 'No reviews yet. Share your experience when you’re ready.'}</p>
       : <div className="divide-y divide-bloom-line">{reviews.map(review => <ReviewCard key={review.id} review={review} onUpvote={() => setRetry(value => value + 1)} />)}</div>}
   </div>
 }
@@ -54,9 +54,9 @@ function ReviewCard({ review, onUpvote }: { review: Review; onUpvote: () => void
     finally { setBusy(false) }
   }
   return <article className="py-6">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">{review.username || 'Community member'}</h3><p className="text-xs text-bloom-muted">{new Date(review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</p></div><p className="font-bold">{review.rating} / 5</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold">{review.username || 'Community member'}</h3><p className="text-xs text-bloom-ink/85">{new Date(review.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</p></div><p className="font-bold">{review.rating} / 5</p></div>
     <dl className="mt-4 flex flex-wrap gap-4 text-sm">{[['Effects', review.effects_rating], ['Taste', review.taste_rating], ['Value', review.value_rating]].map(([label,value]) => value != null && <div key={label as string} className="flex gap-1"><dt>{label}:</dt><dd className="font-bold">{value} / 5</dd></div>)}</dl>
-    {review.intention_tag && <p className="mt-3 text-sm text-bloom-muted">Reported use: {review.intention_tag.replace(/_/g, ' ')}</p>}
+    {review.intention_tag && <p className="mt-3 text-sm text-bloom-ink/85">Reported use: {review.intention_tag.replace(/_/g, ' ')}</p>}
     {review.comment && <p className="mt-3 whitespace-pre-wrap leading-relaxed">{review.comment}</p>}
     <button onClick={upvote} disabled={busy || loading} className="mt-3 min-h-[44px] rounded-lg px-3 text-sm font-bold underline disabled:opacity-60">{busy ? 'Saving vote…' : `Helpful (${review.upvotes})`}</button>
     {error && <p role="alert" className="text-sm text-bloom-error">{error}</p>}

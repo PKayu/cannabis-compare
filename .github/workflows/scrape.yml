@@ -1,0 +1,56 @@
+name: Scrape dispensary prices
+
+on:
+  schedule:
+    - cron: '17 */6 * * *' # every 6 hours; off the hour, when GitHub is less busy
+  workflow_dispatch:
+    inputs:
+      scrapers:
+        description: Scraper IDs to run, separated by spaces (blank = all working ones)
+        required: false
+
+permissions:
+  contents: read
+
+# Never let two runs overlap: they would create duplicate products
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Run scrapers
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          REQUESTED: ${{ inputs.scrapers }}
+          # Returned no products on 2026-12-29. Remove an ID once its scraper is repaired.
+          SKIP_SCRAPERS: >-
+            curaleaf-lehi,curaleaf-provo,curaleaf-springville,curaleaf-payson,curaleaf-park-city,
+            flower-shop-logan,flower-shop-ogden
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the SUPABASE_DB_URL repository secret first"
+            exit 1
+          fi
+          # Unquoted on purpose: one argument per scraper ID
+          python run_scheduled_scrapers.py $REQUESTED

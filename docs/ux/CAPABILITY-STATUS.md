@@ -14,6 +14,7 @@ Every new UI behavior must be assigned one of these statuses before implementati
 | DISC-01 | Search by product or brand with a minimum two-character query | Supported | `backend/routers/search.py` | Initial, invalid query, loading, results, empty, error |
 | DISC-02 | Filter by product type, price, THC, and CBD ranges | Supported | `backend/routers/search.py` | Defaults, active filters, cleared filters, incomplete potency |
 | DISC-03 | Show price range, available weights, and dispensary count | Supported | Search response | Complete and partially missing data |
+| DISC-04 | Show packages listed at different prices on the homepage | Supported | `GET /api/products/price-gaps` | Loading, results; hidden when empty or failed |
 | EVAL-01 | Evaluate canonical product and weight variants | Supported | Product and variant APIs | Complete, partial, unavailable |
 | PRICE-01 | Compare current prices by variant and dispensary | Supported | Product price APIs | In stock, unavailable, stale, no prices, error |
 | PRICE-02 | View pricing history | Supported | Pricing-history API | Data, insufficient data, error |

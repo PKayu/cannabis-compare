@@ -10,13 +10,13 @@ When starting a large task (exit plan mode with accepted plan):
 
 Use **MCP Serena** for code exploration — search over guessing file paths. If Serena errors, retry with different parameters.
 
-**MCP Servers**: Context7 (framework docs), Firecrawl (web scraping), Figma (design files), Supabase (DB direct access), Serena (codebase search) — see `docs/guides/MCP_SETUP_GUIDE.md`.
+**MCP Servers** (`.mcp.json`): Context7 (framework docs), Greptile (code search API), Serena (codebase search) — see `docs/guides/MCP_SETUP_GUIDE.md`.
 
 ## Project Overview
 
 Utah Cannabis Aggregator — price comparison for Utah Medical Cannabis patients. Monorepo: Next.js frontend + FastAPI backend.
 
-**Status**: MVP complete (all 10 workflows, Jan 2026).
+**Status**: MVP complete (all 10 workflows, Jan 2026); production launch (Railway backend + Vercel frontend) in progress.
 **Compliance**: Every page must display a disclaimer that this is informational only and does not sell controlled substances.
 
 ## Environment: Windows 10 Pro
@@ -37,7 +37,7 @@ Utah Cannabis Aggregator — price comparison for Utah Medical Cannabis patients
 | Scrapers | Playwright, BeautifulSoup4, APScheduler |
 | Testing | pytest (backend), Jest + React Testing Library (frontend) |
 
-**Critical env vars**: `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env` — missing these is the #1 auth failure cause.
+**Critical env vars**: `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` in `backend/.env` — missing these is the #1 auth failure cause.
 
 ## Architecture
 
@@ -93,6 +93,7 @@ from services.scrapers.new_dispensary_scraper import NewDispennaryScraper  # noq
 - Use `.is_(None)` / `.is_(True)` / `.is_(False)` in SQLAlchemy filters — never `== None`
 - Guard against `None` brand names before `.ilike()` calls
 - Always populate `weight` AND `url` fields on `ScrapedProduct`
+- A successful run marks listings it did not see out of stock, unless it saved under half of what the previous run did. `Price.last_updated` is when a listing was last seen, not when its price changed (`price_change_date`)
 - Never rollback inside the product processing loop — use `continue`
 - Admin-triggered runs: fire-and-forget via `asyncio.create_task()`, returns `{"status":"started"}`, frontend polls every 5s
 - Multi-location dispensaries: each physical location needs a **unique `dispensary_name`** — `_get_or_create_dispensary()` matches by name only, so two scrapers sharing the same `dispensary_name` write to the same DB record and mix pricing across locations
@@ -209,7 +210,7 @@ export function MyComponent() {
 ```
 backend/
   main.py              → FastAPI app, router registration, scheduler startup
-  models.py            → All 11 SQLAlchemy models (UUID PKs, cascade deletes)
+  models.py            → All 12 SQLAlchemy models (UUID PKs, cascade deletes)
   database.py          → Engine, session factory, get_db()
   config.py            → Settings class (env vars)
   routers/             → admin_scrapers, admin_flags, auth, users, products,
@@ -221,7 +222,13 @@ backend/
     normalization/     → scorer.py, weight_parser.py, flag_processor.py, matcher.py (legacy)
     alerts/            → stock_detector.py, price_detector.py
     notifications/     → email_service.py (SendGrid)
+    admin/             → flag_analyzer.py
+    discovery/         → LLM-assisted scraper discovery (playwright/firecrawl explorers)
+    quality/           → outlier_detection.py
     auth_service.py    → JWT generation/validation
+    product_matcher.py → product matching helpers
+    scraper_subprocess.py → runs scrapers in a subprocess
+    supabase_client.py → Supabase admin client (service key)
   tests/               → pytest files
 
 frontend/
@@ -232,6 +239,7 @@ frontend/
     dispensaries/      → [id]/
     profile/           → notifications/
     watchlist/
+    terms/, privacy/   → compliance pages
     layout.tsx         → Root layout + Providers
     globals.css        → Tailwind + compliance banner styles
   lib/
@@ -246,7 +254,7 @@ frontend/
 ## Debugging
 
 ### Approach
-1. **Check `.env` first** — missing `SUPABASE_SERVICE_ROLE_KEY` is the #1 auth failure
+1. **Check `.env` first** — missing `SUPABASE_SERVICE_KEY` is the #1 auth failure
 2. **Test connectivity**: `curl http://localhost:8000/health`
 3. **Read the exact error** before diagnosing root cause
 4. **Focus on referenced files** — don't broadly scan the codebase
@@ -258,7 +266,7 @@ frontend/
 | 401 on API requests | Expired JWT | Interceptor auto-refreshes — check network tab |
 | Scraper not running | Not registered | Check import in `main.py` + `@register_scraper` decorator |
 | Products not matching | Low similarity | Check ConfidenceScorer thresholds (>90 / 60–90 / <60) |
-| Scheduler not running | Bad DATABASE_URL | Check `settings.database_url` in scheduler config |
+| API not scraping on a schedule | Off by default; GitHub Actions does it (`scrape.yml`) | Set `ENABLE_SCRAPER_SCHEDULER=true` only if that workflow is not using the same database |
 | Age gate loop | localStorage missing | Check `ageVerified` key in browser localStorage |
 | SendGrid failing | Missing API key | Add `SENDGRID_API_KEY` to `backend/.env` |
 
@@ -290,7 +298,7 @@ rmdir /s /q frontend\.next
 
 | File | Purpose |
 |------|---------|
-| `backend/models.py` | Authoritative schema (11 tables) |
+| `backend/models.py` | Authoritative schema (12 tables) |
 | `docs/ARCHITECTURE.md` | Detailed architecture notes |
 | `docs/guides/ADDING_NEW_SCRAPERS.md` | Scraper guide + LLM-assisted discovery workflow |
 | `docs/guides/MCP_SETUP_GUIDE.md` | MCP server credential setup |
@@ -303,8 +311,9 @@ rmdir /s /q frontend\.next
 | `admin_scrapers.py` | `/api/admin/scrapers` | run (async/bg), status, history, pause/resume |
 | `admin_flags.py` | `/api/admin/flags` | approve, reject, dismiss, bulk-action |
 | `auth.py` | `/api/auth` | register, login, refresh, verify |
+| `users.py` | `/api/users` | get/update profile (`PATCH /api/users/me`) |
 | `products.py` | `/api/products` | list, get, prices (with `product_url`), history |
-| `search.py` | `/api/products/search` | fuzzy search with filters |
+| `search.py` | `/api/products/search` | fuzzy search with filters, autocomplete, `price-gaps` for the homepage |
 | `reviews.py` | `/api/reviews` | CRUD, upvote, by-product |
 | `watchlist.py` | `/api/watchlist` | add, remove, list, check |
 | `dispensaries.py` | `/api/dispensaries` | list, get, inventory |

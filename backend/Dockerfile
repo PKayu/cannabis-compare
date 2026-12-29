@@ -1,28 +1,22 @@
+# API only. No browsers are installed: scraping runs on GitHub Actions
+# (.github/workflows/scrape.yml), so this fits in a small server.
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-# Install system dependencies for Playwright and PostgreSQL client
-RUN apt-get update && apt-get install -y \
-    gcc \
-    postgresql-client \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    RELOAD=false \
+    SCRAPER_RUNS_ENABLED=false \
+    FORWARDED_ALLOW_IPS=*
+# FORWARDED_ALLOW_IPS: rate limits need the visitor's address, not the proxy's.
+# Safe only behind a proxy that overwrites X-Forwarded-For, as Railway's does.
 
 WORKDIR /app
 
-# Install Python dependencies
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Install Playwright browsers (needed for scrapers)
-RUN playwright install chromium
-RUN playwright install-deps chromium
-
-# Copy application code
 COPY backend/ .
 
 EXPOSE 8000

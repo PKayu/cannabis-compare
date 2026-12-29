@@ -33,8 +33,10 @@ if is_sqlite:
 else:
     engine_kwargs.update(
         pool_pre_ping=True,
-        pool_size=10,
-        max_overflow=20,
+        # Supabase's session pooler allows 15 connections on the free plan, and the
+        # scheduled scrape needs some of them
+        pool_size=5,
+        max_overflow=5,
         pool_recycle=3600,
     )
 

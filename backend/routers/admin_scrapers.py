@@ -21,6 +21,7 @@ from database import get_db, SessionLocal
 from models import ScraperRun, Product, Price, Brand, Dispensary
 from services.scrapers.registry import ScraperRegistry
 from routers.auth import verify_admin
+from routers.scrapers import require_scraper_runs
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +209,7 @@ async def _run_scraper_in_background(scraper_id: str) -> None:
         logger.error(f"Failed to run scraper '{scraper_id}' in subprocess: {e}", exc_info=True)
 
 
-@router.post("/run/{scraper_id}")
+@router.post("/run/{scraper_id}", dependencies=[Depends(require_scraper_runs)])
 async def trigger_scraper_run(
     scraper_id: str,
     background_tasks: BackgroundTasks,

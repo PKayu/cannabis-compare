@@ -27,6 +27,7 @@ const customJestConfig = {
     '**/?(*.)+(spec|test).[jt]s?(x)',
   ],
   testPathIgnorePatterns: ['/node_modules/', '/.next/', '/e2e/', '/ux-tests/'],
+  modulePathIgnorePatterns: ['<rootDir>/.next/standalone/'],
   transform: {
     '^.+\\.(js|jsx|ts|tsx)$': ['next/dist/build/swc/jest-transformer', { sourceMaps: true }],
   },

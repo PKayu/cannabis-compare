@@ -215,7 +215,7 @@ NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ### Backend (.env)
 ```
 SUPABASE_URL=https://cexurvymsvbmqpigfzuj.supabase.co
-SUPABASE_SERVICE_KEY=sb_secret_W6SZktJ4IisYY6vc6_N0kQ_THFPYrFF
+SUPABASE_SERVICE_KEY=<your-supabase-service-key>
 ```
 
 **All credentials secured in docs/SUPABASE_CREDENTIALS.md (in .gitignore)**

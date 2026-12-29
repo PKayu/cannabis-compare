@@ -70,6 +70,22 @@ _CLEANING_RULES: list[tuple[str, str]] = [
 # After all removals, collapse any runs of whitespace and strip
 _COLLAPSE_SPACES = re.compile(r'\s{2,}')
 
+# Separators left hanging once a weight is cut off the end ("Blue Dream | 3.5g")
+_TRAILING_SEPARATORS = re.compile(r'[\s|,:;·•–—-]+$')
+
+
+def strip_trailing_separators(name: str) -> str:
+    """
+    Remove separators left hanging at the end of a product name.
+
+    Args:
+        name: Product name, e.g. "Blue Dream |"
+
+    Returns:
+        The name without them, or unchanged if nothing else would remain
+    """
+    return _TRAILING_SEPARATORS.sub('', name) or name
+
 
 def clean_product_name(name: str) -> str:
     """

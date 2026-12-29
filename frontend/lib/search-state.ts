@@ -10,7 +10,7 @@ export interface SearchFilters {
   sortBy: SortOrder
 }
 export const DEFAULT_FILTERS: SearchFilters = { productType: '', sortBy: 'relevance' }
-export const PRODUCT_TYPES = ['', 'flower', 'concentrate', 'edible', 'vaporizer', 'topical', 'tincture', 'pre-roll', 'hardware']
+export const PRODUCT_TYPES = ['', 'flower', 'concentrate', 'edible', 'vape', 'topical', 'tincture', 'hardware']
 export const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
   { value: 'relevance', label: 'Best match' }, { value: 'price_low', label: 'Price: low to high' },
   { value: 'price_high', label: 'Price: high to low' }, { value: 'thc', label: 'THC: high to low' },
@@ -26,7 +26,8 @@ export function readSearch(params: URLSearchParams) {
   const filters: SearchFilters = { ...DEFAULT_FILTERS }
   const type = params.get('product_type') ?? ''
   // Preserve server-supported categories in existing deep links, even if not in the quick select.
-  filters.productType = type
+  // Older links used 'vaporizer', which no product is stored as.
+  filters.productType = type === 'vaporizer' ? 'vape' : type
   const sort = params.get('sort_by')
   if (SORT_OPTIONS.some(option => option.value === sort)) filters.sortBy = sort as SortOrder
   for (const [field, key, max] of ranges) {

@@ -135,7 +135,7 @@ class TestWeightSignal:
     def test_weight_absent_reproduces_name_brand_split(self):
         """With no weight data, score must equal the historical 0.75/0.25 blend"""
         score_no_weight, _ = ProductMatcher.score_match(
-            scraped_name="Blue Dream Haze",
+            scraped_name="Blue Dream Flower",
             master_name="Blue Dream",
             scraped_brand="Tryke",
             master_brand="Tryke",
@@ -144,7 +144,7 @@ class TestWeightSignal:
         # Renormalized 0.60/0.25 == 0.75/0.25 split
         from rapidfuzz import fuzz
         name_sim = fuzz.token_sort_ratio(
-            ProductMatcher.normalize_product_name("Blue Dream Haze"),
+            ProductMatcher.normalize_product_name("Blue Dream Flower"),
             ProductMatcher.normalize_product_name("Blue Dream"),
         ) / 100.0
         expected = (name_sim * 0.75) + (1.0 * 0.25)

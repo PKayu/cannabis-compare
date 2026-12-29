@@ -1,112 +1,94 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
-import { api } from '@/lib/api'
+import { useCallback, useEffect, useState } from 'react'
 import DispensaryList from '@/components/DispensaryList'
-
-interface Dispensary {
-  id: string
-  name: string
-  location: string
-  hours: string | null
-  website: string | null
-  product_count: number
-  active_promotions: number
-  created_at: string | null
-}
+import JourneyState from '@/components/bloom/JourneyState'
+import { api } from '@/lib/api'
+import type { DispensarySummary } from '@/lib/dispensary-contracts'
 
 export default function DispensariesPage() {
-  const [dispensaries, setDispensaries] = useState<Dispensary[]>([])
+  const [dispensaries, setDispensaries] = useState<DispensarySummary[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(false)
 
-  useEffect(() => {
-    loadDispensaries()
-  }, [])
-
-  const loadDispensaries = async () => {
+  const loadDispensaries = useCallback(async () => {
     try {
       setLoading(true)
-      setError(null)
-      const res = await api.dispensaries.list()
-      setDispensaries(res.data)
-    } catch (err) {
-      console.error('Failed to load dispensaries:', err)
-      setError('Failed to load dispensaries')
+      setError(false)
+      const response = await api.dispensaries.list()
+      setDispensaries(response.data)
+    } catch {
+      setDispensaries([])
+      setError(true)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    void loadDispensaries()
+  }, [loadDispensaries])
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Breadcrumb */}
-      <div className="bg-white border-b">
-        <div className="max-w-6xl mx-auto px-4 py-3">
-          <nav className="text-sm text-gray-600">
-            <Link href="/" className="hover:text-cannabis-600">Home</Link>
-            <span className="mx-2">/</span>
-            <span className="text-gray-900">Dispensaries</span>
+    <div className="bloom-page bloom-leaf-field min-h-screen">
+      <section className="relative isolate h-64 overflow-hidden border-b border-bloom-cream/20 sm:h-72">
+        <Image
+          src="/images/mountain-bloom/groovy-van-hero.png"
+          alt=""
+          aria-hidden="true"
+          fill
+          priority
+          unoptimized
+          sizes="100vw"
+          className="object-cover object-[center_36%]"
+        />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-bloom-navy/80 via-bloom-navy/35 to-bloom-blue/95" />
+        <div className="bloom-container relative z-10 flex h-full flex-col py-6 sm:py-8">
+          <nav aria-label="Breadcrumb" className="text-sm text-bloom-cream/80">
+            <Link href="/" className="underline underline-offset-4 hover:text-bloom-mustard">Home</Link>
+            <span aria-hidden="true"> / </span>
+            <span>Dispensaries</span>
           </nav>
-        </div>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="flex flex-col md:flex-row md:justify-between md:items-center mb-8">
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-cannabis-700">Utah Dispensaries</h1>
-            <p className="text-gray-600 mt-2">
-              Find medical cannabis dispensaries across Utah
-            </p>
-          </div>
-          <div className="mt-4 md:mt-0">
-            <span className="text-sm text-gray-500">
-              {dispensaries.length} dispensaries found
-            </span>
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-bloom-mustard">Utah dispensary directory</p>
+              <h1 className="bloom-title mt-2 text-5xl sm:text-6xl">Dispensaries</h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-bloom-cream sm:text-base">
+                Browse current inventory and offers, then continue to a dispensary website when you are ready.
+              </p>
+            </div>
+            {!loading && !error && (
+              <p className="rounded-full border border-bloom-cream/30 bg-bloom-navy/55 px-4 py-2 text-sm font-bold backdrop-blur">
+                {dispensaries.length} {dispensaries.length === 1 ? 'location' : 'locations'}
+              </p>
+            )}
           </div>
         </div>
+      </section>
 
-        {/* Utah Info Card */}
-        <div className="bg-cannabis-50 border border-cannabis-200 rounded-lg p-4 mb-8">
-          <h2 className="font-semibold text-cannabis-800">Utah Medical Cannabis Program</h2>
-          <p className="text-sm text-cannabis-700 mt-1">
-            Utah has 15 licensed medical cannabis pharmacies. A valid Utah Medical Cannabis Card is required for purchase.
-          </p>
+      <section className="bloom-warm-surface min-h-[55vh]">
+        <div className="bloom-container py-8 sm:py-12">
+          {loading ? (
+            <JourneyState busy title="Loading dispensaries…">
+              <p>Finding current locations and inventory.</p>
+            </JourneyState>
+          ) : error ? (
+            <JourneyState error title="Dispensaries could not be loaded">
+              <p>Try again in a moment. No locations are shown until the directory responds.</p>
+              <button type="button" onClick={loadDispensaries} className="bloom-button mt-5">Try again</button>
+            </JourneyState>
+          ) : dispensaries.length === 0 ? (
+            <JourneyState title="No dispensaries are available right now">
+              <p>We do not substitute sample locations when the directory is empty.</p>
+              <button type="button" onClick={loadDispensaries} className="bloom-button-secondary mt-5">Refresh locations</button>
+            </JourneyState>
+          ) : (
+            <DispensaryList dispensaries={dispensaries} />
+          )}
         </div>
-
-        {loading && (
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-cannabis-600"></div>
-            <p className="mt-4 text-gray-600">Loading dispensaries...</p>
-          </div>
-        )}
-
-        {error && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
-            <p className="text-red-700">{error}</p>
-            <button
-              onClick={loadDispensaries}
-              className="mt-2 text-red-600 hover:underline"
-            >
-              Try again
-            </button>
-          </div>
-        )}
-
-        {!loading && !error && dispensaries.length === 0 && (
-          <div className="bg-white rounded-lg shadow p-8 text-center">
-            <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-            </svg>
-            <p className="mt-4 text-gray-600">No dispensaries found</p>
-          </div>
-        )}
-
-        {!loading && !error && dispensaries.length > 0 && (
-          <DispensaryList dispensaries={dispensaries} />
-        )}
-      </div>
+      </section>
     </div>
   )
 }

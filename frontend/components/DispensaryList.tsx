@@ -1,80 +1,62 @@
-import React from 'react'
 import Link from 'next/link'
-
-interface Dispensary {
-  id: string
-  name: string
-  location: string
-  hours: string | null
-  website: string | null
-  product_count: number
-  active_promotions: number
-  created_at: string | null
-}
+import { dispensaryDestination, type DispensarySummary } from '@/lib/dispensary-contracts'
 
 interface DispensaryListProps {
-  dispensaries: Dispensary[]
+  dispensaries: DispensarySummary[]
 }
 
 export default function DispensaryList({ dispensaries }: DispensaryListProps) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      {dispensaries.map((dispensary) => (
-        <Link
-          key={dispensary.id}
-          href={`/dispensaries/${dispensary.id}`}
-          className="block bg-white rounded-lg shadow hover:shadow-md transition-shadow"
-        >
-          <div className="p-6">
-            {/* Header */}
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="text-lg font-semibold text-gray-900 hover:text-cannabis-600">
-                  {dispensary.name}
-                </h3>
-                <p className="text-sm text-gray-600 mt-1">
-                  {dispensary.location}
-                </p>
+    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      {dispensaries.map((dispensary) => {
+        const destination = dispensaryDestination(dispensary.website)
+
+        return (
+          <article key={dispensary.id} className="bloom-card flex min-w-0 flex-col p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-bloom-navy/75">Dispensary</p>
+                <h2 className="mt-2 text-2xl font-bold leading-tight">
+                  <Link
+                    href={`/dispensaries/${dispensary.id}`}
+                    className="inline-flex min-h-[44px] items-center underline decoration-bloom-ink/30 underline-offset-4 hover:decoration-bloom-ink"
+                  >
+                    {dispensary.name}
+                  </Link>
+                </h2>
+                <p className="mt-1 text-sm text-bloom-navy/75">{dispensary.location || 'Location not reported'}</p>
               </div>
               {dispensary.active_promotions > 0 && (
-                <span className="inline-flex items-center px-2 py-1 bg-green-100 text-green-800 text-xs font-medium rounded-full">
-                  {dispensary.active_promotions} Deal{dispensary.active_promotions !== 1 ? 's' : ''}
+                <span className="shrink-0 rounded-full border border-bloom-ink/20 bg-bloom-mustard px-3 py-1 text-xs font-bold">
+                  {dispensary.active_promotions} active {dispensary.active_promotions === 1 ? 'offer' : 'offers'}
                 </span>
               )}
             </div>
 
-            {/* Hours */}
-            {dispensary.hours && (
-              <div className="mt-4 flex items-center text-sm text-gray-600">
-                <svg className="w-4 h-4 mr-2 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                {dispensary.hours}
-              </div>
-            )}
+            <div className="mt-5 border-y border-bloom-ink/20 py-4 text-sm">
+              <p>{dispensary.hours || 'Hours not reported'}</p>
+              <p className="mt-1 text-bloom-navy/75">
+                {dispensary.product_count} in-stock {dispensary.product_count === 1 ? 'listing' : 'listings'}
+              </p>
+            </div>
 
-            {/* Stats */}
-            <div className="mt-4 flex items-center justify-between border-t pt-4">
-              <div className="text-center">
-                <p className="text-2xl font-bold text-cannabis-600">{dispensary.product_count}</p>
-                <p className="text-xs text-gray-500">Products</p>
-              </div>
-
-              {dispensary.website && (
-                <a
-                  href={dispensary.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  className="px-3 py-1 text-sm text-cannabis-600 border border-cannabis-600 rounded hover:bg-cannabis-50 transition-colors"
-                >
-                  Visit Website
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href={`/dispensaries/${dispensary.id}`} className="bloom-button-secondary">Explore inventory</Link>
+              {destination && (
+                <a href={destination} target="_blank" rel="noopener noreferrer" className="bloom-button">
+                  Visit website <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> — opens in a new tab</span>
                 </a>
               )}
             </div>
-          </div>
-        </Link>
-      ))}
+            {destination && (
+              <p className="mt-3 text-xs leading-relaxed text-bloom-navy/75">
+                Opens the dispensary site in a new tab. Purchases happen there, not on Mountain Bloom.
+              </p>
+            )}
+          </article>
+        )
+      })}
     </div>
   )
 }

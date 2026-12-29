@@ -1,43 +1,65 @@
 """
-Supabase client for backend authentication operations
+Supabase Auth operations for the backend.
+
+Calls the Auth REST API directly: supabase-py 2.0.0 rejects Supabase's current
+sb_secret_ keys, and the legacy JWT keys it needs are retired in early 2027.
 """
 import logging
 from typing import Optional
-from supabase import create_client
+
+import requests
+
 from config import settings
 
 logger = logging.getLogger(__name__)
 
+REQUEST_TIMEOUT_SECONDS = 10
+
 
 class SupabaseClient:
-    """
-    Singleton wrapper for Supabase client with auth operations
-    """
-
-    _instance = None
-    _client = None
-
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            if settings.supabase_url and settings.supabase_service_key:
-                cls._client = create_client(
-                    settings.supabase_url,
-                    settings.supabase_service_key
-                )
-        return cls._instance
+    """Supabase Auth calls, made with the project's secret key"""
 
     @staticmethod
-    def get_client():
-        """Get the Supabase client instance"""
-        if not settings.supabase_url or not settings.supabase_service_key:
+    def _request(
+        method: str,
+        path: str,
+        user_token: Optional[str] = None,
+        body: Optional[dict] = None,
+    ) -> requests.Response:
+        """
+        Call the Supabase Auth API
+
+        Args:
+            method: HTTP method
+            path: Path below /auth/v1
+            user_token: Session token, when acting as that user
+            body: JSON request body
+
+        Returns:
+            The HTTP response, whatever its status
+
+        Raises:
+            ValueError: If Supabase credentials are not configured
+            requests.RequestException: If Supabase cannot be reached
+        """
+        key = settings.supabase_service_key
+        if not settings.supabase_url or not key:
             raise ValueError(
                 "Supabase credentials not configured. "
                 "Set SUPABASE_URL and SUPABASE_SERVICE_KEY environment variables."
             )
-        return create_client(
-            settings.supabase_url,
-            settings.supabase_service_key
+        headers = {"apikey": key}
+        if user_token:
+            headers["Authorization"] = f"Bearer {user_token}"
+        elif not key.startswith("sb_"):
+            # Only legacy keys are JWTs; Supabase refuses sb_ keys as bearer tokens
+            headers["Authorization"] = f"Bearer {key}"
+        return requests.request(
+            method,
+            f"{settings.supabase_url.rstrip('/')}/auth/v1{path}",
+            headers=headers,
+            json=body,
+            timeout=REQUEST_TIMEOUT_SECONDS,
         )
 
     @staticmethod
@@ -52,38 +74,20 @@ class SupabaseClient:
             User dict if valid, None if invalid
         """
         try:
-            client = SupabaseClient.get_client()
-            # Verify token by attempting to get user
-            user = client.auth.get_user(access_token)
-            return user.user.model_dump() if user.user else None
+            response = SupabaseClient._request("GET", "/user", user_token=access_token)
         except ValueError as e:
             logger.error(f"[SupabaseClient] Configuration error: {e}")
             return None
-        except Exception as e:
-            logger.warning(f"[SupabaseClient] Token verification failed: {e}")
+        except requests.RequestException as e:
+            logger.error(f"[SupabaseClient] Could not reach Supabase: {type(e).__name__}")
             return None
-
-    @staticmethod
-    def get_user_by_email(email: str) -> Optional[dict]:
-        """
-        Get user by email (admin operation)
-
-        Args:
-            email: The user's email
-
-        Returns:
-            User dict if found, None otherwise
-        """
-        try:
-            client = SupabaseClient.get_client()
-            response = client.auth.admin.list_users()
-            if response:
-                for user in response.users:
-                    if user.email == email:
-                        return user.model_dump()
-            return None
-        except Exception:
-            return None
+        if response.ok:
+            return response.json()
+        # Includes Supabase's reason, which tells an expired session from a bad API key
+        logger.warning(
+            f"[SupabaseClient] Token verification failed: {response.status_code} {response.text[:200]}"
+        )
+        return None
 
     @staticmethod
     def create_user(email: str, password: str) -> Optional[dict]:
@@ -98,15 +102,16 @@ class SupabaseClient:
             User dict if successful, None otherwise
         """
         try:
-            client = SupabaseClient.get_client()
-            response = client.auth.admin.create_user(
-                email=email,
-                password=password,
-                email_confirm=True  # Auto-confirm for MVP
+            response = SupabaseClient._request(
+                "POST",
+                "/admin/users",
+                # Auto-confirm for MVP
+                body={"email": email, "password": password, "email_confirm": True},
             )
-            return response.user.model_dump() if response.user else None
-        except Exception:
+        except (ValueError, requests.RequestException) as e:
+            logger.error(f"[SupabaseClient] User creation failed: {type(e).__name__}")
             return None
+        return response.json() if response.ok else None
 
     @staticmethod
     def delete_user(user_id: str) -> bool:
@@ -120,8 +125,6 @@ class SupabaseClient:
             True if successful, False otherwise
         """
         try:
-            client = SupabaseClient.get_client()
-            client.auth.admin.delete_user(user_id)
-            return True
-        except Exception:
+            return SupabaseClient._request("DELETE", f"/admin/users/{user_id}").ok
+        except (ValueError, requests.RequestException):
             return False

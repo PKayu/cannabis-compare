@@ -1,4 +1,5 @@
 """Product search and autocomplete endpoints with fuzzy matching"""
+from collections import defaultdict
 from fastapi import APIRouter, Query, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_
@@ -101,8 +102,8 @@ async def search_products(
     # Sort by relevance initially
     scored_products.sort(key=lambda x: x[1], reverse=True)
 
-    # Apply filters and gather price data
-    filtered = []
+    # Apply product filters
+    candidates = []
     for product, score in scored_products:
         # Filter by product type (case-insensitive)
         if product_type:
@@ -121,16 +122,32 @@ async def search_products(
         if max_cbd is not None and (product.cbd_percentage is None or product.cbd_percentage > max_cbd):
             continue
 
-        # Get prices across all variants for this parent product
-        variant_ids = [
-            v.id for v in
-            db.query(Product.id).filter(Product.master_product_id == product.id).all()
-        ]
-        price_product_ids = variant_ids if variant_ids else [product.id]
-        prices = db.query(Price).filter(
-            Price.product_id.in_(price_product_ids),
-            Price.in_stock == True
-        ).all()
+        candidates.append((product, score))
+
+    # Load variants and in-stock prices for every candidate at once: a query per
+    # product takes seconds when the database is across a network
+    variants_by_parent = defaultdict(list)
+    for variant in db.query(
+        Product.id, Product.master_product_id, Product.weight, Product.is_master
+    ).filter(Product.master_product_id.in_([product.id for product, _ in candidates])):
+        variants_by_parent[variant.master_product_id].append(variant)
+
+    # Prices belong to variants; a product without any is priced directly
+    parent_by_priced_id = {}
+    for product, _ in candidates:
+        for priced in variants_by_parent.get(product.id) or [product]:
+            parent_by_priced_id[priced.id] = product.id
+
+    prices_by_parent = defaultdict(list)
+    for price in db.query(Price.product_id, Price.amount, Price.dispensary_id).filter(
+        Price.product_id.in_(list(parent_by_priced_id)),
+        Price.in_stock.is_(True)
+    ):
+        prices_by_parent[parent_by_priced_id[price.product_id]].append(price)
+
+    filtered = []
+    for product, score in candidates:
+        prices = prices_by_parent.get(product.id)
 
         # Skip products with no prices
         if not prices:
@@ -170,12 +187,9 @@ async def search_products(
         max_price_val = max(p.amount for p in prices)
 
         # Collect available weights from variants
-        variants = db.query(Product).filter(
-            Product.master_product_id == product.id,
-            Product.is_master == False
-        ).all()
         available_weights = sorted(set(
-            v.weight for v in variants if v.weight
+            v.weight for v in variants_by_parent.get(product.id, [])
+            if v.weight and v.is_master is False
         ))
 
         results.append({

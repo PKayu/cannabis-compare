@@ -23,3 +23,5 @@ nul
 .idea/
 *.swp
 *.swo
+# Local database backups
+backups/

@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = os.path.join(_backend_dir, ".env")
         case_sensitive = False
+        extra = "ignore"  # .env may hold settings used only by scripts
 
     def model_post_init(self, __context):
         """Resolve relative SQLite paths to the backend directory."""

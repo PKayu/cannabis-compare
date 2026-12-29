@@ -33,9 +33,9 @@ export default function DispensariesPage() {
 
   return (
     <div className="bloom-page bloom-leaf-field min-h-screen">
-      <section className="relative isolate h-64 overflow-hidden border-b border-bloom-cream/20 sm:h-72">
+      <section className="relative isolate min-h-[16rem] overflow-hidden border-b border-bloom-cream/20">
         <Image
-          src="/images/mountain-bloom/groovy-van-hero.png"
+          src="/images/mountain-bloom/groovy-van-hero.jpg"
           alt=""
           aria-hidden="true"
           fill
@@ -44,8 +44,8 @@ export default function DispensariesPage() {
           sizes="100vw"
           className="object-cover object-[center_36%]"
         />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-bloom-navy/80 via-bloom-navy/35 to-bloom-blue/95" />
-        <div className="bloom-container relative z-10 flex h-full flex-col py-6 sm:py-8">
+        <div aria-hidden="true" className="bloom-hero-scrim" />
+        <div className="bloom-container relative z-10 flex min-h-[16rem] flex-col gap-5 py-6 sm:min-h-[18rem] sm:py-8">
           <nav aria-label="Breadcrumb" className="text-sm text-bloom-cream/80">
             <Link href="/" className="underline underline-offset-4 hover:text-bloom-mustard">Home</Link>
             <span aria-hidden="true"> / </span>

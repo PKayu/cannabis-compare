@@ -10,6 +10,6 @@ describe('dispensary presentation contracts', () => {
   it('keeps missing potency and timestamps explicit', () => {
     expect(potencyLabel('THC', null)).toBe('THC not reported')
     expect(potencyLabel('CBD', 1.5)).toBe('CBD 1.5%')
-    expect(inventoryUpdatedLabel(null)).toBe('Update time not reported')
+    expect(inventoryUpdatedLabel(null)).toBe('Last checked date not reported')
   })
 })

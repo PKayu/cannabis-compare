@@ -90,7 +90,7 @@ function WatchlistContent() {
     <div className="bloom-page bloom-leaf-field min-h-screen">
       <section className="relative isolate min-h-[17rem] overflow-hidden border-b border-bloom-cream/20">
         <Image
-          src="/images/mountain-bloom/groovy-van-hero.png"
+          src="/images/mountain-bloom/groovy-van-hero.jpg"
           alt=""
           aria-hidden="true"
           fill
@@ -99,7 +99,7 @@ function WatchlistContent() {
           sizes="100vw"
           className="object-cover object-[center_42%]"
         />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-bloom-navy/85 via-bloom-navy/55 to-bloom-blue/95" />
+        <div aria-hidden="true" className="bloom-hero-scrim" />
         <div className="bloom-container relative z-10 flex min-h-[17rem] flex-col py-7 sm:py-10">
           <nav aria-label="Breadcrumb" className="text-sm text-bloom-cream/80">
             <Link href="/" className="underline underline-offset-4 hover:text-bloom-mustard">Home</Link>
@@ -136,7 +136,7 @@ function WatchlistContent() {
             <>
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Current list</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Current list</p>
                   <h2 className="bloom-title mt-2 text-4xl">Watching {items.length} {items.length === 1 ? 'product' : 'products'}</h2>
                 </div>
                 <Link href="/products/search" className="bloom-button-secondary">Find another product</Link>
@@ -156,7 +156,7 @@ function WatchlistContent() {
                     <li key={item.id} className={`bloom-card min-w-0 p-5 sm:p-6 ${index % 3 === 1 ? 'lg:translate-y-4' : ''}`}>
                       <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <p className="text-xs font-bold uppercase tracking-[0.16em] text-bloom-navy/75">{formatProductType(item.product_type)}</p>
+                          <p className="text-xs font-bold uppercase tracking-[0.16em] text-bloom-ink/85">{formatProductType(item.product_type)}</p>
                           <h3 className="mt-2 text-2xl font-bold leading-tight">
                             <Link href={`/products/${item.product_id}?returnTo=${encodeURIComponent('/watchlist')}`} className="underline decoration-2 underline-offset-4 hover:text-bloom-cream">
                               {item.product_name}
@@ -191,7 +191,7 @@ function WatchlistContent() {
                           </select>
                         </div>
                       ) : (
-                        <p className="mt-5 text-sm text-bloom-navy/75">Price-drop alerts are off for this product.</p>
+                        <p className="mt-5 text-sm text-bloom-ink/85">Price-drop alerts are off for this product.</p>
                       )}
 
                       <div className="mt-6 border-t border-bloom-ink/20 pt-5">

@@ -22,7 +22,7 @@ function endDateLabel(value: string | null) {
 
 export default function CurrentPromotions({ promotions }: { promotions: Promotion[] }) {
   if (!promotions.length) {
-    return <p className="text-bloom-navy/75">No active offers are reported right now.</p>
+    return <p className="text-bloom-ink/85">No active offers are reported right now.</p>
   }
 
   return (
@@ -53,7 +53,7 @@ export default function CurrentPromotions({ promotions }: { promotions: Promotio
               {schedule && <span className="rounded-full border border-bloom-ink/20 bg-bloom-cream px-3 py-1">{schedule}</span>}
               {endDate && <span className="rounded-full border border-bloom-ink/20 bg-bloom-cream px-3 py-1">Ends {endDate}</span>}
             </div>
-            <p className="mt-4 text-xs leading-relaxed text-bloom-navy/80">
+            <p className="mt-4 text-xs leading-relaxed text-bloom-ink/85">
               Offer eligibility and final price are set by the dispensary. Confirm details there.
             </p>
           </article>

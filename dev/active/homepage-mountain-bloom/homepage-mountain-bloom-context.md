@@ -9,7 +9,7 @@
 - `/` is legacy groovy UI using Fredoka/Nunito, a gradient, repeated leaf SVGs, and equal feature cards.
 - The shared public shell already supplies Mountain Bloom navigation, compliance, footer, DM Sans, Lobster, Bloom tokens, tactile controls, and reduced-motion rules.
 - `SearchBar` already owns autocomplete, invalid-query messaging, keyboard support, and the two-character query contract.
-- `groovy-van-hero.png` is the approved camper-van homepage hero visual. It is decorative; text is kept on a solid, high-contrast task surface.
+- `groovy-van-hero.jpg` is the approved camper-van homepage hero visual. It is decorative; text is kept on a solid, high-contrast task surface.
 
 ## Capability mapping
 

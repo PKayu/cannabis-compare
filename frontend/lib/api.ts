@@ -80,6 +80,7 @@ export const api = {
     get: (id: string) => apiClient.get(`/api/products/${id}`),
     search: (params: any) => apiClient.get('/api/products/search', { params }),
     autocomplete: (q: string) => apiClient.get('/api/products/autocomplete', { params: { q } }),
+    priceGaps: () => apiClient.get('/api/products/price-gaps'),
     getPrices: (productId: string) => apiClient.get(`/api/products/${productId}/prices`),
     getRelated: (productId: string, limit?: number) =>
       apiClient.get(`/api/products/${productId}/related`, { params: { limit } }),

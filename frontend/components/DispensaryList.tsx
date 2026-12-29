@@ -15,7 +15,7 @@ export default function DispensaryList({ dispensaries }: DispensaryListProps) {
           <article key={dispensary.id} className="bloom-card flex min-w-0 flex-col p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-bloom-navy/75">Dispensary</p>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-bloom-ink/85">Dispensary</p>
                 <h2 className="mt-2 text-2xl font-bold leading-tight">
                   <Link
                     href={`/dispensaries/${dispensary.id}`}
@@ -24,7 +24,7 @@ export default function DispensaryList({ dispensaries }: DispensaryListProps) {
                     {dispensary.name}
                   </Link>
                 </h2>
-                <p className="mt-1 text-sm text-bloom-navy/75">{dispensary.location || 'Location not reported'}</p>
+                <p className="mt-1 text-sm text-bloom-ink/85">{dispensary.location || 'Location not reported'}</p>
               </div>
               {dispensary.active_promotions > 0 && (
                 <span className="shrink-0 rounded-full border border-bloom-ink/20 bg-bloom-mustard px-3 py-1 text-xs font-bold">
@@ -35,7 +35,7 @@ export default function DispensaryList({ dispensaries }: DispensaryListProps) {
 
             <div className="mt-5 border-y border-bloom-ink/20 py-4 text-sm">
               <p>{dispensary.hours || 'Hours not reported'}</p>
-              <p className="mt-1 text-bloom-navy/75">
+              <p className="mt-1 text-bloom-ink/85">
                 {dispensary.product_count} in-stock {dispensary.product_count === 1 ? 'listing' : 'listings'}
               </p>
             </div>
@@ -50,7 +50,7 @@ export default function DispensaryList({ dispensaries }: DispensaryListProps) {
               )}
             </div>
             {destination && (
-              <p className="mt-3 text-xs leading-relaxed text-bloom-navy/75">
+              <p className="mt-3 text-xs leading-relaxed text-bloom-ink/85">
                 Opens the dispensary site in a new tab. Purchases happen there, not on Mountain Bloom.
               </p>
             )}

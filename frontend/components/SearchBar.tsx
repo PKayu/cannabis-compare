@@ -43,11 +43,11 @@ export default function SearchBar({ onSearch, initialQuery = '' }: { onSearch: (
           if (event.key === 'Enter' && show && active >= 0 && suggestions[active]) { event.preventDefault(); submit(suggestions[active].name) }
         }} />
         <ul id={`${id}-suggestions`} role="listbox" aria-label="Product suggestions" hidden={!show || !suggestions.length} className="absolute top-full z-20 mt-2 max-h-72 w-full overflow-y-auto rounded-2xl border border-bloom-cream/40 bg-bloom-cream text-bloom-ink shadow-[4px_4px_0_#102A32]">
-          {suggestions.map((suggestion, index) => <li id={`${id}-option-${index}`} key={suggestion.id} role="option" aria-selected={active === index} onMouseDown={event => event.preventDefault()} onClick={() => submit(suggestion.name)} className={`cursor-pointer px-4 py-3 ${active === index ? 'bg-bloom-mustard' : 'hover:bg-bloom-parchment'}`}><span className="block font-bold">{suggestion.name}</span><span className="text-sm text-bloom-navy/75">{suggestion.brand ?? 'Brand not reported'} · {suggestion.type}</span></li>)}
+          {suggestions.map((suggestion, index) => <li id={`${id}-option-${index}`} key={suggestion.id} role="option" aria-selected={active === index} onMouseDown={event => event.preventDefault()} onClick={() => submit(suggestion.name)} className={`cursor-pointer px-4 py-3 ${active === index ? 'bg-bloom-mustard' : 'hover:bg-bloom-parchment'}`}><span className="block font-bold">{suggestion.name}</span><span className="text-sm text-bloom-ink/85">{suggestion.brand ?? 'Brand not reported'} · {suggestion.type}</span></li>)}
         </ul>
       </div>
       <button className="bloom-button min-h-14 sm:px-8" type="submit">Search</button>
     </div>
-    <p id={`${id}-hint`} className={`mt-2 text-sm ${error ? 'text-bloom-error' : 'text-bloom-cream/75'}`} role={error ? 'alert' : undefined}>{error || 'Start with 2 or more characters. Tune your results below.'}</p>
+    <p id={`${id}-hint`} className={`mt-2 text-sm ${error ? 'font-bold text-bloom-mustard' : 'text-bloom-cream/75'}`} role={error ? 'alert' : undefined}>{error || 'Start with 2 or more characters.'}</p>
   </form>
 }

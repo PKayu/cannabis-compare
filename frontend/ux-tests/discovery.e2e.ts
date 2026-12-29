@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { product, groups, results } from './fixtures'
+import { product, groups, results, priceGaps } from './fixtures'
 
 async function mockApi(page: Page) {
   await page.addInitScript(() => localStorage.setItem('age_verified', 'true'))
@@ -8,6 +8,7 @@ async function mockApi(page: Page) {
     let data: unknown = []
     if (path === '/api/products/search') data = results
     else if (path === '/api/products/autocomplete') data = [{ id: 'master', name: 'Blue Dream', brand: 'Example Grower', type: 'flower' }]
+    else if (path === '/api/products/price-gaps') data = priceGaps
     else if (path.endsWith('/prices')) data = groups
     else if (path.endsWith('/pricing-history')) data = [{ date: '2026-09-22', min: 30, max: 60, avg: 45 }, { date: '2026-09-25', min: 32, max: 60, avg: 46 }]
     else if (path === '/api/products/master') data = product
@@ -43,6 +44,9 @@ for (const width of [390, 768, 1280, 1440]) {
     await expect(page.getByRole('main')).toHaveCount(1)
     await expectFooterNotice(page)
     await expect(page.getByRole('link', { name: /Guidance/ })).toHaveCount(0)
+    const board = page.getByRole('region', { name: 'Same package, different price.' })
+    await expect(board.getByRole('link', { name: /Blue Dream.*3\.5g.*\$32\.00 to \$45\.00.*\$13\.00 apart/ })).toHaveAttribute('href', '/products/master')
+    await expect(board.getByText(/Last checked Sep 24, 2026/)).toBeVisible()
     const search = page.getByRole('combobox', { name: 'Search products or brands' })
     await search.fill('b')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
@@ -190,4 +194,27 @@ test('shared shell preserves one main landmark on home and legal routes', async 
     await expectFooterNotice(page)
     await expect(page.getByRole('link', { name: /Guidance/ })).toHaveCount(0)
   }
+})
+
+test('homepage hides the price board when there is nothing to compare or it fails', async ({ page }) => {
+  for (const response of [{ json: [] }, { status: 503, json: {} }]) {
+    await page.route('**/api/products/price-gaps', route => route.fulfill(response))
+    const answered = page.waitForResponse('**/api/products/price-gaps')
+    await page.goto('/')
+    await answered
+    await expect(page.getByRole('heading', { name: 'Same package, different price.' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'A little clarity before you go.' })).toBeVisible()
+  }
+})
+test('vape filter uses the stored type, also from older links', async ({ page }) => {
+  const request = page.waitForRequest(request => request.url().includes('/api/products/search?'))
+  await page.goto('/products/search?q=blue&product_type=vaporizer')
+  expect(new URL((await request).url()).searchParams.get('product_type')).toBe('vape')
+  await expect(page.getByRole('combobox', { name: 'Product type', exact: true })).toHaveValue('vape')
+})
+test('example searches start a search', async ({ page }) => {
+  await page.goto('/products/search')
+  await page.getByRole('navigation', { name: 'Example searches' }).getByRole('link', { name: 'gummies' }).click()
+  await expect(page).toHaveURL('/products/search?q=gummies')
+  await expect(page.getByText('2 products found')).toBeVisible()
 })

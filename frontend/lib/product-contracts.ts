@@ -13,6 +13,19 @@ export interface SearchProduct {
   relevance_score: number
 }
 
+/** The same package listed at different prices right now. */
+export interface PriceGap {
+  id: string
+  name: string
+  brand: string | null
+  type: string
+  weight: string
+  min_price: number
+  max_price: number
+  dispensary_count: number
+  last_checked: string | null
+}
+
 export interface Variant { id: string; weight: string | null; weight_grams: number | null }
 export interface ProductDetail {
   id: string
@@ -96,8 +109,9 @@ export function offerDestination(offer: ProductOffer) {
 }
 
 export function updatedLabel(value: string | null): string {
-  if (!value) return 'Update time not reported'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Update time not reported'
-  return `Updated ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`
+  if (!value) return 'Last checked date not reported'
+  // The API sends UTC times without saying so; browsers would read them as local time
+  const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`)
+  if (Number.isNaN(date.getTime())) return 'Last checked date not reported'
+  return `Last checked ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' })}`
 }

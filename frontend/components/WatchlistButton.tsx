@@ -136,7 +136,7 @@ export default function WatchlistButton({ productId, initialWatched = false }: W
         className={`inline-flex min-h-[44px] max-w-full items-center gap-2 rounded-full border border-bloom-ink px-5 py-2.5 text-sm font-bold shadow-[3px_3px_0_#102A32] transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_#102A32] active:translate-x-0 active:translate-y-0 active:shadow-none disabled:cursor-not-allowed disabled:opacity-60 ${
           watched
             ? 'bg-bloom-mustard text-bloom-ink hover:bg-bloom-cream'
-            : 'bg-bloom-cream text-bloom-ink hover:bg-bloom-orange hover:text-bloom-cream'
+            : 'bg-bloom-cream text-bloom-ink hover:bg-bloom-orange'
         } ${isBouncing ? 'animate-star-bounce' : ''}`}
       >
         <span className="text-xl">{watched ? '★' : '☆'}</span>

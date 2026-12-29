@@ -1,4 +1,4 @@
-import type { ProductDetail, ProductOffer, SearchProduct, WeightGroup } from '../lib/product-contracts'
+import type { PriceGap, ProductDetail, ProductOffer, SearchProduct, WeightGroup } from '../lib/product-contracts'
 
 export const product: ProductDetail = {
   id: 'master', name: 'Blue Dream', brand: 'Example Grower', brand_id: 'brand', product_type: 'flower',
@@ -24,4 +24,8 @@ export const groups: WeightGroup[] = [
 export const results: SearchProduct[] = [
   { id: 'master', name: 'Blue Dream', brand: 'Example Grower', type: 'flower', thc: 22.5, cbd: null, min_price: 10, max_price: 60, dispensary_count: 2, available_weights: ['3.5g', '7g', '14g'], relevance_score: 1 },
   { id: 'partial', name: 'Blue Sky', brand: null, type: 'flower', thc: null, cbd: 0, min_price: 25, max_price: 25, dispensary_count: 1, available_weights: [], relevance_score: 0.5 },
+]
+export const priceGaps: PriceGap[] = [
+  { id: 'master', name: 'Blue Dream', brand: 'Example Grower', type: 'flower', weight: '3.5g', min_price: 32, max_price: 45, dispensary_count: 2, last_checked: '2026-09-25T09:00:00Z' },
+  { id: 'long', name: 'A Very Long Product Name That Has To Wrap 1:1:1 THC:CBD:CBG Vape Cartridge', brand: null, type: 'vape', weight: '1g', min_price: 52.5, max_price: 60, dispensary_count: 3, last_checked: '2026-09-24T09:00:00Z' },
 ]

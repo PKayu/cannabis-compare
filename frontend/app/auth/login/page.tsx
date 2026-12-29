@@ -73,9 +73,9 @@ function LoginForm() {
 
         <section className="bloom-panel mx-auto w-full max-w-lg p-6 sm:p-9" aria-labelledby="sign-in-title">
           <Link href="/" className="text-sm font-bold underline decoration-2 underline-offset-4 hover:text-bloom-cream">← Back to {BRAND_NAME}</Link>
-          <p className="mt-8 text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Your account</p>
+          <p className="mt-8 text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Your account</p>
           <h1 id="sign-in-title" className="bloom-title mt-2 text-5xl">Sign in</h1>
-          <p className="mt-3 text-sm leading-relaxed text-bloom-navy/80">
+          <p className="mt-3 text-sm leading-relaxed text-bloom-ink/85">
             {hasReturnIntent
               ? 'After sign in, you will return to the page where you started so you can continue.'
               : 'Use a magic link or Google to reach your saved products and notification settings.'}
@@ -129,7 +129,7 @@ function LoginForm() {
             Continue with Google
           </button>
 
-          <p className="mt-7 text-center text-xs leading-relaxed text-bloom-navy/75">
+          <p className="mt-7 text-center text-xs leading-relaxed text-bloom-ink/85">
             By signing in, you agree to our <Link href="/terms" className="font-bold underline">Terms</Link> and <Link href="/privacy" className="font-bold underline">Privacy Policy</Link>.
           </p>
           <p className="mt-4 rounded-[1.25rem] bg-bloom-blue p-4 text-center text-xs leading-relaxed text-bloom-cream">

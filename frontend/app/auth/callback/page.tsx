@@ -54,7 +54,7 @@ function CallbackContent() {
       <CallbackFrame>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-error">Sign-in interrupted</p>
         <h1 className="bloom-title mt-3 text-5xl">Let&apos;s try that again.</h1>
-        <p role="alert" className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-bloom-navy/80">{error}</p>
+        <p role="alert" className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-bloom-ink/85">{error}</p>
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
           <Link href={loginUrlFor(returnUrl)} className="bloom-button">Try signing in again</Link>
           <Link href="/" className="bloom-button-secondary">Back to home</Link>
@@ -69,11 +69,11 @@ function CallbackContent() {
   return (
     <CallbackFrame>
       <div aria-hidden="true" className="mx-auto h-14 w-14 animate-spin rounded-full border-4 border-bloom-cream border-r-bloom-navy" />
-      <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Secure return</p>
+      <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Secure return</p>
       <h1 className="bloom-title mt-2 text-5xl">Finishing sign in…</h1>
       <div role="status" aria-live="polite" className="mt-4">
         <p className="font-bold">Confirming your account</p>
-        <p className="mt-2 text-sm text-bloom-navy/75">Keep this page open. You will return automatically when the session is ready.</p>
+        <p className="mt-2 text-sm text-bloom-ink/85">Keep this page open. You will return automatically when the session is ready.</p>
       </div>
     </CallbackFrame>
   )

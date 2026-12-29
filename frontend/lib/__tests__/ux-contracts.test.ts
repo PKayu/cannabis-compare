@@ -34,7 +34,10 @@ test('uses explicit product URL, clearly labeled website fallback, or no action'
 test('does not confuse missing potency or timestamps with zero or freshness', () => {
   expect(potency(null)).toBe('Not reported')
   expect(potency(0)).toBe('0%')
-  expect(updatedLabel('invalid')).toBe('Update time not reported')
+  expect(updatedLabel('invalid')).toBe('Last checked date not reported')
+  // UTC with or without a marker, shown as the date in Utah
+  expect(updatedLabel('2026-12-29T20:28:56.690328')).toBe('Last checked Dec 29, 2026')
+  expect(updatedLabel('2026-12-30T03:00:00Z')).toBe('Last checked Dec 29, 2026')
 })
 test('round-trips deep-linked filters, zero values, query and server sorting', () => {
   const filters = { ...DEFAULT_FILTERS, productType: 'flower', minPrice: 0, maxPrice: 50, minThc: 15, maxCbd: 1, sortBy: 'price_low' as const }

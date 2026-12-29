@@ -10,7 +10,7 @@ import { money } from '@/lib/product-contracts'
 const productTypes = [
   { value: 'All', label: 'All formats' },
   { value: 'flower', label: 'Flower' },
-  { value: 'vaporizer', label: 'Vape' },
+  { value: 'vape', label: 'Vape' },
   { value: 'edible', label: 'Edible' },
   { value: 'concentrate', label: 'Concentrate' },
   { value: 'tincture', label: 'Tincture' },
@@ -117,7 +117,7 @@ export default function DispensaryInventory({ dispensaryId }: { dispensaryId: st
           </JourneyState>
         ) : (
           <>
-            <p role="status" className="mb-4 text-sm text-bloom-navy/75">
+            <p role="status" className="mb-4 text-sm text-bloom-ink/85">
               {inventory.length} current {inventory.length === 1 ? 'listing' : 'listings'}
               {productType !== 'All' ? ` in ${productType}` : ''}
             </p>
@@ -126,7 +126,7 @@ export default function DispensaryInventory({ dispensaryId }: { dispensaryId: st
                 <article key={`${item.variant_id}-${item.price}`} className="bloom-card min-w-0 p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-bold uppercase tracking-wider text-bloom-navy/75">
+                      <p className="text-xs font-bold uppercase tracking-wider text-bloom-ink/85">
                         {formatProductType(item.product_type)} {item.weight ? `· ${item.weight}` : '· Size not reported'}
                       </p>
                       <h3 className="mt-1 text-xl font-bold">
@@ -137,10 +137,10 @@ export default function DispensaryInventory({ dispensaryId }: { dispensaryId: st
                           {item.product_name}
                         </Link>
                       </h3>
-                      <p className="text-sm text-bloom-navy/75">{item.brand || 'Brand not reported'}</p>
+                      <p className="text-sm text-bloom-ink/85">{item.brand || 'Brand not reported'}</p>
                     </div>
                     <div className="shrink-0 text-right tabular-nums">
-                      <p className="text-xs font-bold uppercase tracking-wider text-bloom-navy/75">Listed</p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-bloom-ink/85">Listed</p>
                       <p className="mt-1 text-2xl font-bold">{money(item.price)}</p>
                     </div>
                   </div>
@@ -149,7 +149,7 @@ export default function DispensaryInventory({ dispensaryId }: { dispensaryId: st
                     <span>{potencyLabel('CBD', item.cbd_percentage)}</span>
                     <span className="font-bold">{item.in_stock ? 'Listed in stock' : 'Out of stock'}</span>
                   </div>
-                  <p className="mt-3 text-xs text-bloom-navy/75">
+                  <p className="mt-3 text-xs text-bloom-ink/85">
                     {inventoryUpdatedLabel(item.last_updated)} · Confirm final availability and price with the dispensary.
                   </p>
                 </article>

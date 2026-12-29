@@ -87,7 +87,7 @@ export default function DispensaryDetailPage() {
     <div className="bloom-page bloom-leaf-field min-h-screen">
       <section className="relative isolate min-h-[16rem] overflow-hidden border-b border-bloom-cream/20">
         <Image
-          src="/images/mountain-bloom/groovy-van-hero.png"
+          src="/images/mountain-bloom/groovy-van-hero.jpg"
           alt=""
           aria-hidden="true"
           fill
@@ -96,7 +96,7 @@ export default function DispensaryDetailPage() {
           sizes="100vw"
           className="object-cover object-[center_38%]"
         />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-bloom-navy/85 via-bloom-navy/55 to-bloom-blue/95" />
+        <div aria-hidden="true" className="bloom-hero-scrim" />
         <div className="bloom-container relative z-10 py-7 sm:py-10">
           <nav aria-label="Breadcrumb" className="text-sm text-bloom-cream/80">
             <Link href="/" className="underline underline-offset-4 hover:text-bloom-mustard">Home</Link>
@@ -147,15 +147,15 @@ export default function DispensaryDetailPage() {
       <section className="bloom-warm-surface">
         <div className="bloom-container space-y-12 py-8 sm:py-12">
           <section aria-labelledby="offers-title">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Dispensary-reported</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Dispensary-reported</p>
             <h2 id="offers-title" className="bloom-title mt-2 text-4xl">Current offers</h2>
             <div className="mt-5"><CurrentPromotions promotions={dispensary.promotions} /></div>
           </section>
 
           <section aria-labelledby="inventory-title">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Compare product details</p>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-ink/85">Compare product details</p>
             <h2 id="inventory-title" className="bloom-title mt-2 text-4xl">Inventory</h2>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-bloom-navy/75">
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-bloom-ink/85">
               These are current in-stock listings returned by the dispensary inventory API. Select a product to compare the same package across locations.
             </p>
             <div className="mt-6"><DispensaryInventory dispensaryId={dispensaryId} /></div>

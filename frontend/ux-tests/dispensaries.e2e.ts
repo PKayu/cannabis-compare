@@ -135,7 +135,7 @@ test('missing fields and unsafe external destinations stay explicit', async ({ p
   await expect(page.getByText('No active offers are reported right now.')).toBeVisible()
   await expect(page.getByText('THC not reported')).toBeVisible()
   await expect(page.getByText(/Size not reported/)).toBeVisible()
-  await expect(page.getByText(/Update time not reported/)).toBeVisible()
+  await expect(page.getByText(/Last checked date not reported/)).toBeVisible()
   await expect(page.getByRole('link', { name: /Visit dispensary website/ })).toHaveCount(0)
 })
 

@@ -11,7 +11,7 @@ const config: Config = {
       colors: {
         bloom: {
           cream: '#FAF6ED', parchment: '#EEE6D3', ink: '#102A32', navy: '#103D50',
-          blue: '#218BA5', avocado: '#A2B83D', orange: '#F4783C', mustard: '#F4B940',
+          blue: '#1A7188', avocado: '#A2B83D', orange: '#F4783C', mustard: '#F4B940',
           muted: '#49616A', line: '#CBD2C7', error: '#9B2C21',
         },
         // Remapped to 70s groovy palette — low range = warm amber, high range = action teal

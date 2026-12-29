@@ -32,7 +32,8 @@ Use the centralized `bloom` tokens in `frontend/tailwind.config.ts` for migrated
 
 - Cream/parchment for readable task surfaces.
 - Navy for the shell and strong text contrast.
-- Avocado for product identity panels and selected states.
+- Avocado for product identity panels and selected states. Text on it is ink; `bloom-muted` is too faint there.
+- Page headings over the van photo sit on `.bloom-hero-scrim`, never on the bare image.
 - Orange for primary actions, with dark text to preserve contrast.
 - Mustard for restrained graphic accents; blue for section color fields.
 - The older `groovy` palette is compatibility styling, not the new visual authority.
@@ -75,7 +76,7 @@ Do not introduce page-specific palettes. Status colors must remain distinguishab
 - Clearly distinguish unavailable, unknown, stale, and out-of-stock data.
 - Display the age/compliance treatment required by production on every route through the shared shell.
 - Use plain language. Do not imply clinical advice, personalized recommendations, or in-app purchasing.
-- Product imagery must be accurate or clearly labeled representative.
+- Product imagery must be accurate or clearly labeled representative. In result lists, one sentence above the list covers the small type photos.
 
 ## Anti-patterns
 

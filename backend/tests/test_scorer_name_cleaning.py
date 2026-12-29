@@ -281,3 +281,32 @@ def test_scorer_prioritizes_scraper_weight_over_extracted(db, test_brand):
     # Scraper-provided weight should take priority
     assert variant.weight == "7g", "Should use scraper weight, not extracted"
     assert variant.weight_grams == 7.0
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("Blue Dream |", "Blue Dream"),
+    ("Massage Oil | Topical | 50ml |", "Massage Oil | Topical | 50ml"),
+    ("Swedish Fish – ", "Swedish Fish"),
+    ("K-Mints", "K-Mints"),
+    ("1:1 Gummies", "1:1 Gummies"),
+    ("|", "|"),
+])
+def test_strip_trailing_separators(raw, expected):
+    """Only separators at the very end go, and a name is never emptied"""
+    from services.normalization.name_cleaner import strip_trailing_separators
+    assert strip_trailing_separators(raw) == expected
+
+
+def test_scorer_drops_separator_before_the_weight(db_session):
+    """'Blue Dream | 3.5g' is stored as 'Blue Dream', not 'Blue Dream |'"""
+    from models import Dispensary
+    shop = Dispensary(name="Separator Shop", location="Utah")
+    db_session.add(shop)
+    db_session.flush()
+    product_id, _ = ConfidenceScorer.process_scraped_product(
+        db_session,
+        ScrapedProduct(name="Blue Dream | 3.5g", brand="Betty", category="flower", price=40.0),
+        shop.id,
+    )
+    variant = db_session.query(Product).filter(Product.id == product_id).one()
+    assert variant.name == "Blue Dream" and variant.weight == "3.5g"

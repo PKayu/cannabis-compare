@@ -19,7 +19,7 @@ import math
 
 from services.normalization.matcher import ProductMatcher
 from services.normalization.weight_parser import parse_weight, extract_weight_from_name
-from services.normalization.name_cleaner import clean_product_name
+from services.normalization.name_cleaner import clean_product_name, strip_trailing_separators
 from services.scrapers.base_scraper import ScrapedProduct
 
 logger = logging.getLogger(__name__)
@@ -176,7 +176,7 @@ class ConfidenceScorer:
         clean_name, extracted_weight_label, extracted_weight_g = extract_weight_from_name(
             junk_cleaned
         )
-        name_for_matching = clean_name or junk_cleaned
+        name_for_matching = strip_trailing_separators(clean_name or junk_cleaned)
 
         # Weight in grams for the matching signal: prefer the scraper-provided
         # weight field, fall back to the weight extracted from the name.

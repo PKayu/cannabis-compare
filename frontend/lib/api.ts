@@ -131,6 +131,8 @@ export const api = {
     add: (data: { product_id: string; alert_on_stock?: boolean; alert_on_price_drop?: boolean; price_drop_threshold?: number }) =>
       apiClient.post('/api/watchlist/add', data),
     remove: (productId: string) => apiClient.delete(`/api/watchlist/remove/${productId}`),
+    update: (productId: string, data: { alert_on_stock?: boolean; alert_on_price_drop?: boolean; price_drop_threshold?: number }) =>
+      apiClient.patch(`/api/watchlist/${productId}`, data),
     list: () => apiClient.get('/api/watchlist/'),
     check: (productId: string) => apiClient.get(`/api/watchlist/check/${productId}`),
   },

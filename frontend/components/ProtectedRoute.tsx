@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { authEvents } from '@/lib/api'
+import { loginUrlFor } from '@/lib/auth-return'
 import { useAuth } from '@/lib/AuthContext'
 
 interface ProtectedRouteProps {
@@ -27,8 +28,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     if (!loading && !user && !isRedirecting) {
       console.log('[ProtectedRoute] No user, redirecting to login')
       setIsRedirecting(true)
-      const returnUrl = encodeURIComponent(pathname)
-      router.push(`/auth/login?returnUrl=${returnUrl}`)
+      router.push(loginUrlFor(pathname))
     }
   }, [user, loading, pathname, router, isRedirecting])
 
@@ -38,8 +38,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       if (!isRedirecting) {
         console.log('[ProtectedRoute] API auth failure, redirecting to login')
         setIsRedirecting(true)
-        const returnUrl = encodeURIComponent(pathname)
-        router.push(`/auth/login?returnUrl=${returnUrl}`)
+        router.push(loginUrlFor(pathname))
       }
     })
 
@@ -48,12 +47,12 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     }
   }, [pathname, router, isRedirecting])
 
-  if (loading) {
+  if (loading || isRedirecting) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cannabis-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 font-medium">Loading...</p>
+      <div className="bloom-page bloom-leaf-field flex min-h-screen items-center justify-center px-5">
+        <div className="bloom-panel w-full max-w-lg p-8 text-center" role="status" aria-live="polite">
+          <div aria-hidden="true" className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-bloom-cream border-r-bloom-navy" />
+          <p className="mt-5 font-bold">{isRedirecting ? 'Taking you to sign in…' : 'Checking your account…'}</p>
         </div>
       </div>
     )

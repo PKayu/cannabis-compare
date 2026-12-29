@@ -1,17 +1,21 @@
 'use client'
 
+import Link from 'next/link'
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { loginUrlFor, sanitizeReturnUrl } from '@/lib/auth-return'
 import { useAuth } from '@/lib/AuthContext'
 
-// Only allow same-origin relative paths, rejecting protocol-relative ("//evil.com")
-// and backslash variants browsers also treat as protocol-relative, so an attacker
-// can't use ?returnUrl= to redirect a freshly authenticated user off-site.
-function sanitizeReturnUrl(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
-    return '/'
-  }
-  return raw
+function CallbackFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="bloom-page bloom-leaf-field min-h-screen">
+      <div className="bloom-container flex min-h-[calc(100vh-5rem)] items-center justify-center py-10">
+        <section className="bloom-panel w-full max-w-lg p-7 text-center sm:p-10">
+          {children}
+        </section>
+      </div>
+    </div>
+  )
 }
 
 function CallbackContent() {
@@ -20,98 +24,64 @@ function CallbackContent() {
   const { user, loading } = useAuth()
   const [error, setError] = useState<string | null>(null)
   const [hasTimedOut, setHasTimedOut] = useState(false)
+  const returnUrl = sanitizeReturnUrl(searchParams.get('returnUrl'))
 
-  // Timeout: if auth doesn't resolve in 10 seconds, show error
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setHasTimedOut(true)
-    }, 10000)
-
+    const timeout = setTimeout(() => setHasTimedOut(true), 10000)
     return () => clearTimeout(timeout)
   }, [])
 
-  // Main logic: when auth resolves with a user, redirect
   useEffect(() => {
-    // Still loading auth state -- wait
     if (loading) return
-
     if (user) {
-      // Auth succeeded. Redirect to the return URL.
-      const returnUrl = sanitizeReturnUrl(searchParams.get('returnUrl'))
-      console.log('[Callback] Auth confirmed, redirecting to:', returnUrl)
       router.replace(returnUrl)
     } else if (hasTimedOut) {
-      // Auth finished loading but no user, and we've waited long enough
-      setError('Authentication failed. Please try signing in again.')
+      setError('We could not confirm your sign-in. Your return page is still preserved, so you can try again.')
     }
-  }, [user, loading, hasTimedOut, router, searchParams])
+  }, [user, loading, hasTimedOut, router, returnUrl])
 
-  // Grace period: if auth finishes loading with no user before the timeout,
-  // wait 2 more seconds for the SIGNED_IN event to propagate (hash processing).
   useEffect(() => {
     if (!loading && !user && !hasTimedOut && !error) {
       const grace = setTimeout(() => {
-        setError('Authentication failed. Please try signing in again.')
+        setError('We could not confirm your sign-in. Your return page is still preserved, so you can try again.')
       }, 2000)
-
       return () => clearTimeout(grace)
     }
   }, [loading, user, hasTimedOut, error])
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-cannabis-50 to-gray-50 flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-white rounded-lg shadow-lg p-8">
-          <h1 className="text-2xl font-bold text-red-600 mb-4">Authentication Error</h1>
-          <p className="text-gray-600 mb-6">{error}</p>
-
-          <div className="space-y-3">
-            <button
-              onClick={() => router.push('/auth/login')}
-              className="w-full px-4 py-2 bg-cannabis-600 text-white font-medium rounded-lg hover:bg-cannabis-700 transition-colors"
-            >
-              Try Again
-            </button>
-            <button
-              onClick={() => router.push('/')}
-              className="w-full px-4 py-2 border-2 border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors"
-            >
-              Back to Home
-            </button>
-          </div>
-
-          <p className="text-xs text-gray-500 text-center mt-6">
-            If you continue to have issues, please clear your browser cookies and try again.
-          </p>
+      <CallbackFrame>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-bloom-error">Sign-in interrupted</p>
+        <h1 className="bloom-title mt-3 text-5xl">Let&apos;s try that again.</h1>
+        <p role="alert" className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-bloom-navy/80">{error}</p>
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <Link href={loginUrlFor(returnUrl)} className="bloom-button">Try signing in again</Link>
+          <Link href="/" className="bloom-button-secondary">Back to home</Link>
         </div>
-      </div>
+        <p className="mt-7 text-xs leading-relaxed text-bloom-muted">
+          If the issue continues, request a new magic link. Older links may have expired or already been used.
+        </p>
+      </CallbackFrame>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-cannabis-50 to-gray-50 flex items-center justify-center">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cannabis-600 mx-auto mb-4"></div>
-        <p className="text-gray-600 font-medium">Verifying your credentials...</p>
-        <p className="text-sm text-gray-500 mt-2">Please wait</p>
+    <CallbackFrame>
+      <div aria-hidden="true" className="mx-auto h-14 w-14 animate-spin rounded-full border-4 border-bloom-cream border-r-bloom-navy" />
+      <p className="mt-6 text-xs font-bold uppercase tracking-[0.18em] text-bloom-navy/75">Secure return</p>
+      <h1 className="bloom-title mt-2 text-5xl">Finishing sign in…</h1>
+      <div role="status" aria-live="polite" className="mt-4">
+        <p className="font-bold">Confirming your account</p>
+        <p className="mt-2 text-sm text-bloom-navy/75">Keep this page open. You will return automatically when the session is ready.</p>
       </div>
-    </div>
+    </CallbackFrame>
   )
 }
 
 export default function CallbackPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-gradient-to-br from-cannabis-50 to-gray-50 flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cannabis-600 mx-auto mb-4"></div>
-            <p className="text-gray-600 font-medium">Verifying your credentials...</p>
-            <p className="text-sm text-gray-500 mt-2">Please wait</p>
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<CallbackFrame><p role="status" className="font-bold">Preparing secure sign in…</p></CallbackFrame>}>
       <CallbackContent />
     </Suspense>
   )

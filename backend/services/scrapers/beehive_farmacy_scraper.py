@@ -193,6 +193,9 @@ class BeehiveFarmacyBaseScraper(BaseScraper):
 
     store_url: str = ""  # Overridden by each location subclass
 
+    # The first page often fails to load its menu on GitHub's servers
+    MAX_PAGE_LOADS: int = 3
+
     # Standard Dutchie embedded-menu categories — subclasses can use these
     # in _get_urls_to_scrape() to iterate over category pages.
     DUTCHIE_CATEGORIES: List[str] = [
@@ -308,53 +311,60 @@ class BeehiveFarmacyBaseScraper(BaseScraper):
                             "() => { window.__dutchieCaptures = []; }"
                         )
 
-                    try:
-                        await page.goto(
-                            scrape_url,
-                            wait_until="domcontentloaded",
-                            timeout=60_000,
+                    js_raw: List[Dict[str, Any]] = []
+                    for load in range(1, self.MAX_PAGE_LOADS + 1):
+                        try:
+                            await page.goto(
+                                scrape_url,
+                                wait_until="domcontentloaded",
+                                timeout=60_000,
+                            )
+                        except Exception as nav_exc:
+                            logger.warning(
+                                f"Failed to navigate to {scrape_url} "
+                                f"(load {load}/{self.MAX_PAGE_LOADS}): {nav_exc}"
+                            )
+                            continue
+
+                        await page.wait_for_timeout(3_000)
+
+                        # Dutchie persists the verification in the browser context,
+                        # so check only until a page has loaded properly.
+                        if not age_gate_dismissed:
+                            await self._dismiss_age_gate(page)
+
+                        # Wait until JS fetch interception has captured at least one
+                        # response OR fall through after 15s.
+                        try:
+                            await page.wait_for_function(
+                                "() => window.__dutchieCaptures && "
+                                "window.__dutchieCaptures.length > 0",
+                                timeout=15_000,
+                            )
+                            logger.info("JS captures arrived — proceeding to scroll")
+                        except Exception:
+                            logger.warning(
+                                f"No JS captures within 15s at {scrape_url} "
+                                f"(load {load}/{self.MAX_PAGE_LOADS})"
+                            )
+
+                        await self._scroll_to_load_all(page)
+                        await page.wait_for_timeout(2_000)
+
+                        # --- Read JS-captured fetch responses for this URL ----
+                        js_raw = await page.evaluate(
+                            "() => window.__dutchieCaptures || []"
                         )
-                    except Exception as nav_exc:
-                        logger.warning(
-                            f"Failed to navigate to {scrape_url}: {nav_exc} "
-                            "— skipping"
+                        logger.info(
+                            f"URL {url_idx + 1}: JS fetch interception captured "
+                            f"{len(js_raw)} responses"
                         )
-                        continue
+                        # A working page always makes requests, even for an empty
+                        # category. None at all means it did not load: try again.
+                        if js_raw:
+                            age_gate_dismissed = True
+                            break
 
-                    await page.wait_for_timeout(3_000)
-
-                    # Dismiss age gate only on the first successful page load;
-                    # Dutchie persists the verification in the browser context.
-                    if not age_gate_dismissed:
-                        await self._dismiss_age_gate(page)
-                        age_gate_dismissed = True
-
-                    # Wait until JS fetch interception has captured at least one
-                    # response OR fall through after 15s.
-                    try:
-                        await page.wait_for_function(
-                            "() => window.__dutchieCaptures && "
-                            "window.__dutchieCaptures.length > 0",
-                            timeout=15_000,
-                        )
-                        logger.info("JS captures arrived — proceeding to scroll")
-                    except Exception:
-                        logger.warning(
-                            "No JS captures within 15s; proceeding anyway "
-                            "(may rely on network listener or DOM fallback)"
-                        )
-
-                    await self._scroll_to_load_all(page)
-                    await page.wait_for_timeout(2_000)
-
-                    # --- Read JS-captured fetch responses for this URL --------
-                    js_raw = await page.evaluate(
-                        "() => window.__dutchieCaptures || []"
-                    )
-                    logger.info(
-                        f"URL {url_idx + 1}: JS fetch interception captured "
-                        f"{len(js_raw)} responses"
-                    )
                     js_captured.extend(
                         {"url": item.get("url", ""), "data": item.get("data", {})}
                         for item in (js_raw or [])

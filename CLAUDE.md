@@ -61,6 +61,8 @@ Utah Cannabis Aggregator — price comparison for Utah Medical Cannabis patients
 | 60–90% | Create `ScraperFlag` for admin review; `ScrapedProduct.url` saved to `flag.original_url` |
 | <60% | Create new parent product automatically |
 
+`product_identity.py` caps a high score when the names' distinguishing words (strain, form, pack size) disagree, because names from one store share most of their wording. Hardware only matches an identical name and brand.
+
 On flag resolution: `flag.original_url` flows through `ScraperFlagProcessor` → `Price.product_url`.
 
 ### Scraper Self-Registration Pattern

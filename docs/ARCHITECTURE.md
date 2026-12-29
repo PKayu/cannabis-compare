@@ -292,7 +292,7 @@ The application uses Supabase Auth for user authentication with a centralized Re
 - Scheduled jobs to refresh prices daily
 
 ### Data Normalization
-- **Fuzzy matching (ACTIVE)**: `ConfidenceScorer` uses rapidfuzz to match scraped products against existing master products with confidence thresholds (>90% auto-merge, 60-90% flag for review, <60% new product)
+- **Fuzzy matching (ACTIVE)**: `ConfidenceScorer` uses rapidfuzz to match scraped products against existing master products with confidence thresholds (>90% auto-merge, 60-90% flag for review, <60% new product). `product_identity.py` stops names that differ in strain, form or pack size from merging on shared wording
 - **Product name cleaning**: Before creating parent products, weights are automatically extracted and removed from product names. This ensures parent products have clean names like "Blue Dream" instead of "Blue Dream 3.5g", preventing redundant weight storage.
 - **Weight parsing**: `weight_parser.py` extracts weight from product names (e.g., "Blue Dream - 3.5g") and normalizes to grams. Supports formats: "3.5g", "1oz", "1/8 oz", "1000mg". The `extract_weight_from_name()` function returns both the clean name and the extracted weight.
 - **Variant creation**: Products with different weights are stored as variants under a single parent product, enabling grouped price comparison. Weights are stored exclusively in `weight` and `weight_grams` fields, never in the product name.

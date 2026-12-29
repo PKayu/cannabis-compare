@@ -5,6 +5,9 @@ Confidence thresholds:
 - >=85%: Auto-merge to existing product
 - 65–84%: Near-miss — create product but flag for admin awareness ("review_flag")
 - <65%: Create new product entry (data quality checked separately)
+
+A high score is capped when the names' distinguishing words disagree
+(see product_identity.py).
 """
 from rapidfuzz import fuzz
 from typing import Tuple, Optional, List, Set
@@ -13,6 +16,7 @@ import math
 import re
 
 from services.normalization.brand_aliases import BRAND_ALIASES
+from services.normalization.product_identity import CONFLICT, SAME, compare_identity
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +114,17 @@ class ProductMatcher:
 
         total_weight = sum(w for _, w in signals)
         confidence = sum(s * w for s, w in signals) / total_weight
+
+        # Shared wording alone must not merge different strains, so the
+        # distinguishing words have to agree as well.
+        if confidence >= cls.REVIEW_THRESHOLD:
+            identity = compare_identity(
+                scraped_name, scraped_brand, master_name, master_brand
+            )
+            if identity == CONFLICT:
+                confidence = min(confidence, cls.REVIEW_THRESHOLD - 0.01)
+            elif identity != SAME:
+                confidence = min(confidence, cls.AUTO_MERGE_THRESHOLD - 0.01)
 
         # Determine match type based on thresholds
         if confidence >= cls.AUTO_MERGE_THRESHOLD:

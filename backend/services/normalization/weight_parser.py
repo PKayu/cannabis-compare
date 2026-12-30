@@ -55,7 +55,7 @@ _SIZE_IN_NAME = re.compile(
 _UNCLEAR_SIZE = re.compile(
     r'\b\d+\s*-?\s*(?:x|ct|pk|packs?|counts?|pcs?|pieces?)\b'
     r'|\bpacks?\s+of\s+\d'
-    r'|\b(?:g|gms?|grams?|mg|oz)\s*x\s*\d+\b'
+    r'|\d\s*(?:g|gms?|grams?|mg|oz)\s*x\s*\d+\b'
     r'|\d\s*/\s*\d+\s*(?:oz|ounces?)\b',
     re.IGNORECASE
 )

@@ -157,7 +157,7 @@ export default function CleanupQueuePage() {
       setNotice(
         res.data?.product_id
           ? 'Separated: the listing now has a product of its own.'
-          : 'The store no longer lists this, so nothing moved. It will not be matched again.'
+          : 'This listing is no longer on the product, so nothing moved. It will not be matched again.'
       )
     } catch (err: any) {
       console.error('Failed to separate match:', err)

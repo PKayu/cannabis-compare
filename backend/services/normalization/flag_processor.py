@@ -363,7 +363,7 @@ class ScraperFlagProcessor:
         """
         from models import Price, Product, ScraperFlag
         from services.normalization.scorer import (
-            ConfidenceScorer, find_or_create_variant, split_listing_name
+            ConfidenceScorer, current_master, find_or_create_variant, split_listing_name
         )
         from services.scrapers.base_scraper import ScrapedProduct
 
@@ -374,9 +374,7 @@ class ScraperFlagProcessor:
             raise ValueError(f"Only automatic matches can be separated, got: {flag.status}")
 
         # The product may itself have been merged into another one since
-        product = db.query(Product).filter(Product.id == flag.matched_product_id).first()
-        while product and not product.is_master and product.master_product_id:
-            product = db.query(Product).filter(Product.id == product.master_product_id).first()
+        product = current_master(db, flag.matched_product_id)
         if not product:
             raise ValueError("The matched product no longer exists")
 
@@ -387,10 +385,15 @@ class ScraperFlagProcessor:
             .all()
         )
         at_store = [(p, v) for p, v in listings if p.dispensary_id == flag.dispensary_id]
-        moving = [(p, v) for p, v in at_store if p.product_url == flag.original_url]
-        if not moving and len(at_store) > 1:
-            raise ValueError("This store has several listings here and none has the original link")
-        moving = moving or at_store
+        moving = [
+            (p, v) for p, v in at_store
+            if flag.original_url and p.product_url == flag.original_url
+        ]
+        if not moving:
+            # A different link is a different listing; only a missing one leaves doubt
+            moving = [(p, v) for p, v in at_store if not (flag.original_url and p.product_url)]
+            if moving and len(at_store) > 1:
+                raise ValueError("This store has several listings here and none has the original link")
         if moving and len(moving) == len(listings):
             raise ValueError("This is the product's only listing, so there is nothing to separate")
 

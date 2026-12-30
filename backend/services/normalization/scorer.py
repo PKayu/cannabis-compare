@@ -148,12 +148,34 @@ def split_listing_name(
     )
 
 
+def current_master(db: Session, product_id: Optional[str]) -> Optional["Product"]:
+    """
+    Find the product that an ID stands for now, following merges.
+
+    Args:
+        db: Database session
+        product_id: ID of a product that may since have been merged
+
+    Returns:
+        The product it ended up in, or None if it no longer exists
+    """
+    from models import Product
+
+    seen = set()
+    product = db.query(Product).filter(Product.id == product_id).first()
+    while product and not product.is_master and product.master_product_id not in (None, *seen):
+        seen.add(product.id)
+        product = db.query(Product).filter(Product.id == product.master_product_id).first()
+    return product
+
+
 def load_rejected_matches(db: Session, dispensary_id: str) -> Set[Tuple[str, str]]:
     """
     Get the matches an admin undid for a store, so scrapes do not repeat them.
 
-    A rejection stops counting once its separate product is gone, for example
-    because the admin merged the two products again.
+    Merges are followed, so a rejection survives the old product being merged
+    into another. It ends when the two products are merged with each other, or
+    when either is gone.
 
     Args:
         db: Database session
@@ -162,11 +184,10 @@ def load_rejected_matches(db: Session, dispensary_id: str) -> Set[Tuple[str, str
     Returns:
         Set of (lowercase listing name, product ID it must not match)
     """
-    from models import Product, ScraperFlag
+    from models import ScraperFlag
 
-    rows = (
-        db.query(ScraperFlag, Product)
-        .outerjoin(Product, Product.id == ScraperFlag.secondary_product_id)
+    flags = (
+        db.query(ScraperFlag)
         .filter(
             ScraperFlag.dispensary_id == dispensary_id,
             ScraperFlag.flag_type == "match_review",
@@ -175,16 +196,20 @@ def load_rejected_matches(db: Session, dispensary_id: str) -> Set[Tuple[str, str
         )
         .all()
     )
-    return {
-        (
-            split_listing_name(
-                flag.original_name, flag.original_weight, flag.original_category
-            )[0].lower(),
-            flag.matched_product_id,
-        )
-        for flag, separate in rows
-        if flag.secondary_product_id is None or (separate and separate.is_master)
-    }
+    rejected = set()
+    for flag in flags:
+        old = current_master(db, flag.matched_product_id)
+        if not old:
+            continue
+        if flag.secondary_product_id:
+            separate = current_master(db, flag.secondary_product_id)
+            if not separate or separate.id == old.id:
+                continue
+        name = split_listing_name(
+            flag.original_name, flag.original_weight, flag.original_category
+        )[0]
+        rejected.add((name.lower(), old.id))
+    return rejected
 
 
 class ConfidenceScorer:

@@ -147,6 +147,34 @@ def test_merging_the_products_again_ends_the_separation(admin, db_session, store
     assert _scrape(db_session, stores[1]) == parent.id
 
 
+def test_separation_survives_other_merges(admin, db_session, stores) -> None:
+    parent, _, _, flag = _matched(db_session, stores)
+    new_id = admin.post(f"/api/admin/flags/reject-auto-merge/{flag.id}", json={}).json()["product_id"]
+    other = _product(db_session, "Blue Dream")
+    merge_product_pair(db_session, winner_id=other.id, loser_id=parent.id)
+    db_session.commit()
+    assert _scrape(db_session, stores[1]) == new_id
+
+
+def test_another_listing_of_the_store_is_not_moved(admin, db_session, stores) -> None:
+    parent, _, wrong, flag = _matched(db_session, stores)
+    wrong.product_url = "https://store1.example/another-listing"
+    db_session.commit()
+    response = admin.post(f"/api/admin/flags/reject-auto-merge/{flag.id}", json={})
+    assert (response.status_code, response.json()["product_id"]) == (200, None)
+    assert _parent_id(db_session, wrong) == parent.id
+    # The original listing still gets a product of its own if it comes back
+    assert _scrape(db_session, stores[1]) != parent.id
+
+
+def test_a_listing_without_a_link_can_be_separated(admin, db_session, stores) -> None:
+    parent, _, wrong, flag = _matched(db_session, stores)
+    wrong.product_url = None
+    db_session.commit()
+    admin.post(f"/api/admin/flags/reject-auto-merge/{flag.id}", json={})
+    assert _parent_id(db_session, wrong) != parent.id
+
+
 def test_an_only_listing_cannot_be_separated(admin, db_session, stores) -> None:
     parent, right, wrong, flag = _matched(db_session, stores)
     db_session.delete(right)

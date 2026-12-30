@@ -36,6 +36,13 @@ _CATEGORIES = [
 
 _SITE_URL = "https://ut.curaleaf.com"
 _PAGE_ATTEMPTS = 3
+_HIDE_COOKIE_BANNER_SCRIPT = """
+document.addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = '#onetrust-consent-sdk { display: none !important; }';
+    document.head.appendChild(style);
+});
+"""
 
 # ---------------------------------------------------------------------------
 # Category name -> standard name fallback map
@@ -432,6 +439,9 @@ class CuraleafBaseScraper(BaseScraper):
                     ),
                     viewport={"width": 1280, "height": 800},
                 )
+                # Some regions, GitHub's servers among them, get a cookie banner that
+                # covers the age gate. Hiding it gives no cookie consent.
+                await context.add_init_script(_HIDE_COOKIE_BANNER_SCRIPT)
                 page = await context.new_page()
                 await self._dismiss_age_gate(page)
                 for cat_id, cat_slug, standard_cat in _CATEGORIES:

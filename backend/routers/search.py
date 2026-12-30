@@ -130,7 +130,7 @@ def search_products(
     # product takes seconds when the database is across a network
     variants_by_parent = defaultdict(list)
     for variant in db.query(
-        Product.id, Product.master_product_id, Product.weight, Product.is_master
+        Product.id, Product.master_product_id, Product.weight, Product.weight_grams, Product.is_master
     ).filter(Product.master_product_id.in_([product.id for product, _ in candidates])):
         variants_by_parent[variant.master_product_id].append(variant)
 
@@ -188,10 +188,13 @@ def search_products(
         min_price_val = min(p.amount for p in prices)
         max_price_val = max(p.amount for p in prices)
 
-        # Collect available weights from variants
-        available_weights = sorted(set(
-            v.weight for v in variants_by_parent.get(product.id, [])
-            if v.weight and v.is_master is False
+        # Sizes that are in stock at the prices shown, smallest first
+        priced_ids = {p.product_id for p in prices}
+        available_weights = list(dict.fromkeys(
+            v.weight for v in sorted(
+                variants_by_parent.get(product.id, []), key=lambda v: v.weight_grams or 0
+            )
+            if v.weight and v.is_master is False and v.id in priced_ids
         ))
 
         results.append({
@@ -236,7 +239,7 @@ def get_price_gaps(
     rows = (
         db.query(
             Parent.id, Parent.name, Parent.product_type, Parent.brand_id,
-            Brand.name.label("brand"), Product.weight,
+            Brand.name.label("brand"), Product.id.label("variant_id"), Product.weight,
             lowest.label("min_price"), highest.label("max_price"),
             func.count(Price.dispensary_id).label("dispensary_count"),
             func.min(Price.last_updated).label("last_checked")
@@ -268,6 +271,7 @@ def get_price_gaps(
         brands.add(row.brand_id)
         gaps.append({
             "id": str(row.id),
+            "variant_id": str(row.variant_id),
             "name": row.name,
             "brand": row.brand,
             "type": row.product_type,

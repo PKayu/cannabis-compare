@@ -1,6 +1,6 @@
 """Tests for the weight parsing utility"""
 import pytest
-from services.normalization.weight_parser import parse_weight, extract_weight_from_name
+from services.normalization.weight_parser import extract_weight_from_name, parse_weight, split_package_size
 
 
 class TestParseWeight:
@@ -128,3 +128,44 @@ class TestExtractWeightFromName:
         assert "Blue Dream" in name
         assert label == "3.5g"
         assert grams == 3.5
+
+
+class TestSplitPackageSize:
+    """Taking the size out of the names of products sold by weight"""
+
+    @pytest.mark.parametrize("name, weight, expected", [
+        ("Betty Flower 28g OG KUSH Price", "28g", ("Betty Flower OG KUSH Price", "28g")),
+        ("Off Gas – 7g Indoor Flower", "7g", ("Off Gas – Indoor Flower", "7g")),
+        ("Focus – Strawberry Cough – 0.5g – Cartridge", "0.5g", ("Focus – Strawberry Cough – Cartridge", "0.5g")),
+        ("Cedar | Papaya .5g | Vape Cart", ".5g", ("Cedar | Papaya | Vape Cart", ".5g")),
+        ("Watermelon [.5g] Cartridge", "0.5g", ("Watermelon Cartridge", ".5g")),
+        ("Riverside Farm Vape 500mg BLUEBERRY DIESEL", "0.5g", ("Riverside Farm Vape BLUEBERRY DIESEL", "500mg")),
+        # The store's own weight field is wrong or empty
+        ("Betty Flower 28g TIGER BOMB", "3.5g", ("Betty Flower TIGER BOMB", "28g")),
+        ("Black Ube 1g | Vape Cart", "N/A", ("Black Ube | Vape Cart", "1g")),
+    ])
+    def test_size_leaves_the_name(self, name, weight, expected):
+        assert split_package_size(name, weight) == expected
+
+    @pytest.mark.parametrize("name, weight", [
+        ("Blue Dream", "3.5g"),
+        ("GG4 x 88G13HP", "14g"),
+        ("Cherry Pie (330mg THC / 303mg CBG) Cartridge", "1g"),
+        ("Distillate Syringe 800mg", "1g"),
+        ("Blue Dream 0.5g 2pk", "1g"),
+        ("Blue Dream 0.5g 2-pack", "1g"),
+        ("Blue Dream 0.5g x 2", "1g"),
+        ("Blue Dream 0.5g Pack of 2", "1g"),
+        ("Blue Dream 2 x 0.5g", "1g"),
+        ("Blue Dream 1/8 oz", "3.5g"),
+        ("Blue Dream 1 / 8 oz", "3.5g"),
+        ("Blue Dream 1g or 2g", "1g"),
+        ("3.5g", "3.5g"),
+    ])
+    def test_unclear_names_stay(self, name, weight):
+        assert split_package_size(name, weight) == (name, weight)
+
+    def test_bare_decimal(self):
+        """ '.5g' used to be read as 5 grams"""
+        assert parse_weight(".5g") == ("0.5g", 0.5)
+        assert parse_weight("1gm") == ("1g", 1.0)

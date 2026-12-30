@@ -3,6 +3,7 @@ Weight/quantity parsing utility for cannabis products.
 
 Converts raw weight strings to normalized labels and gram values.
 """
+import math
 import re
 from typing import Tuple, Optional
 
@@ -10,6 +11,8 @@ from typing import Tuple, Optional
 # Conversion factors to grams
 _UNIT_TO_GRAMS = {
     "g": 1.0,
+    "gm": 1.0,
+    "gms": 1.0,
     "gram": 1.0,
     "grams": 1.0,
     "oz": 28.0,
@@ -31,10 +34,33 @@ _FRACTION_NAMES = {
 
 # Regex for numeric value + unit  (e.g., "3.5g", "1 oz", "100mg")
 _NUMERIC_UNIT_PATTERN = re.compile(
-    r'(\d+(?:\.\d+)?)\s*'          # number (integer or decimal)
-    r'(g|gram|grams|oz|ounce|ounces|mg|milligram|milligrams|lb|lbs)\b',
+    r'(\d+(?:\.\d+)?|\.\d+)\s*'    # number (integer or decimal, ".5" included)
+    r'(g|gms?|gram|grams|oz|ounce|ounces|mg|milligram|milligrams|lb|lbs)\b',
     re.IGNORECASE
 )
+
+# Types sold by weight, where another weight is another size of the same product.
+# Edibles and the like are left out: their mg is a strength, which some stores
+# give per piece and others per package.
+SOLD_BY_WEIGHT = frozenset({"flower", "vape", "concentrate"})
+
+# A size written anywhere in a name, but not a cannabinoid amount ("330mg THC")
+_SIZE_IN_NAME = re.compile(
+    r'(?<![\w.:/])(?:\d+(?:\.\d+)?|\.\d+)\s*'
+    r'(?P<unit>g|gms?|grams?|oz|ounces?|mg)\b(?!\s*(?:thc|cbd|cbg|cbn))',
+    re.IGNORECASE
+)
+# Left alone: pack counts ("2pk", "2-pack", "pack of 2", "0.5g x 2"), where the
+# size may be per piece, and fractions ("1 / 8 oz"), whose denominator is no size
+_UNCLEAR_SIZE = re.compile(
+    r'\b\d+\s*-?\s*(?:x|ct|pk|packs?|counts?|pcs?|pieces?)\b'
+    r'|\bpacks?\s+of\s+\d'
+    r'|\d\s*(?:g|gms?|grams?|mg|oz)\s*x\s*\d+\b'
+    r'|\d\s*/\s*\d+\s*(?:oz|ounces?)\b',
+    re.IGNORECASE
+)
+_EMPTY_BRACKETS = re.compile(r'\(\s*\)|\[\s*\]|\{\s*\}')
+_REPEATED_SEPARATORS = re.compile(r'(\s[|–—-])(?:\s+[|–—-](?=\s|$))+')
 
 # Regex for fractional ounces  (e.g., "1/8 oz", "1/4oz")
 _FRACTION_UNIT_PATTERN = re.compile(
@@ -162,12 +188,48 @@ def extract_weight_from_name(product_name: str) -> Tuple[str, Optional[str], Opt
     return product_name, None, None
 
 
+def split_package_size(name: str, raw_weight: Optional[str]) -> Tuple[str, Optional[str]]:
+    """
+    Take the package size out of the name of a product sold by weight.
+
+    Stores write it anywhere in the name ("Betty Flower 28g OG KUSH"), and it is
+    right more often than their separate weight field, so it wins over that field.
+
+    Args:
+        name: Product name
+        raw_weight: Weight reported next to the name, if any
+
+    Returns:
+        Tuple of (name without the size, weight to use). Both are unchanged when
+        the name states no size, or it is unclear what the size refers to.
+    """
+    sizes = list(_SIZE_IN_NAME.finditer(name or ""))
+    if len(sizes) != 1 or _UNCLEAR_SIZE.search(name):
+        return name, raw_weight
+
+    size = sizes[0]
+    if size.group("unit").lower() == "mg":
+        # Can be a potency, unless the reported weight says the same
+        _, stated = parse_weight(size.group())
+        _, reported = parse_weight(raw_weight)
+        if reported is None or not math.isclose(stated, reported, rel_tol=0.01):
+            return name, raw_weight
+
+    rest = f"{name[:size.start()]} {name[size.end():]}"
+    rest = _EMPTY_BRACKETS.sub(" ", rest)
+    rest = re.sub(r"\s+", " ", rest).strip()
+    rest = _REPEATED_SEPARATORS.sub(r"\1", rest).strip(" |–—-")
+    if not re.search(r"[^\W\d_]{2}", rest):
+        return name, raw_weight
+    return rest, size.group()
+
+
 def _format_label(value: float, unit: str) -> str:
     """Format a clean label like '3.5g', '1oz', '100mg'."""
     unit_lower = unit.lower()
 
     # Normalize unit names to short form
-    if unit_lower in ("gram", "grams"):
+    if unit_lower in ("gram", "grams", "gm", "gms"):
         short_unit = "g"
     elif unit_lower in ("ounce", "ounces"):
         short_unit = "oz"

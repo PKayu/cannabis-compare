@@ -16,7 +16,10 @@ import math
 import re
 
 from services.normalization.brand_aliases import BRAND_ALIASES
-from services.normalization.product_identity import CONFLICT, SAME, compare_identity
+from services.normalization.product_identity import (
+    CONFLICT, SAME, compare_identity, same_form
+)
+from services.normalization.weight_parser import SOLD_BY_WEIGHT
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,8 @@ class ProductMatcher:
         scraped_brand: str,
         master_brand: str,
         scraped_weight_g: Optional[float] = None,
-        candidate_weight_set: Optional[Set[float]] = None
+        candidate_weight_set: Optional[Set[float]] = None,
+        product_type: Optional[str] = None
     ) -> Tuple[float, str]:
         """
         Calculate match confidence score between scraped and master product.
@@ -73,6 +77,8 @@ class ProductMatcher:
             master_brand: Brand name from database
             scraped_weight_g: Scraped weight normalized to grams (optional)
             candidate_weight_set: Weights (grams) of the master's variants (optional)
+            product_type: Product type; decides whether another weight is
+                          another size of the same product (optional)
 
         Returns:
             Tuple of (confidence_score, match_type)
@@ -102,6 +108,14 @@ class ProductMatcher:
         weight_similarity = cls._calculate_weight_similarity(
             scraped_weight_g, candidate_weight_set
         )
+        # A new size of a product sold by weight is no evidence against a match.
+        # The form must agree, or a cartridge would become a size of a disposable.
+        if (
+            weight_similarity == 0.0
+            and (product_type or "").lower() in SOLD_BY_WEIGHT
+            and same_form(scraped_name, master_name)
+        ):
+            weight_similarity = None
 
         # Weighted score with renormalization over the signals present, so a
         # missing weight signal reproduces the historical name/brand-only split.
@@ -185,6 +199,7 @@ class ProductMatcher:
         best_match = None
         best_score = 0.0
         best_type = "new_product"
+        best_has_size = False
 
         for candidate in search_pool:
             score, match_type = cls.score_match(
@@ -193,10 +208,19 @@ class ProductMatcher:
                 scraped_brand,
                 candidate.get("brand", ""),
                 scraped_weight_g=scraped_weight_g,
-                candidate_weight_set=candidate.get("weight_grams_set")
+                candidate_weight_set=candidate.get("weight_grams_set"),
+                product_type=product_type
             )
+            has_size = cls._calculate_weight_similarity(
+                scraped_weight_g, candidate.get("weight_grams_set")
+            ) == 1.0
 
-            if score > best_score and score >= min_threshold:
+            # Between equal matches, prefer one that already comes in this size
+            better = score > best_score or (
+                score == best_score and has_size and not best_has_size
+            )
+            if better and score >= min_threshold:
+                best_has_size = has_size
                 best_score = score
                 best_match = candidate
                 best_type = match_type

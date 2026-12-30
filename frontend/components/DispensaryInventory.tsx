@@ -131,7 +131,7 @@ export default function DispensaryInventory({ dispensaryId }: { dispensaryId: st
                       </p>
                       <h3 className="mt-1 text-xl font-bold">
                         <Link
-                          href={productHref(item.product_id)}
+                          href={productHref(item.variant_id)}
                           className="inline-flex min-h-[44px] items-center underline decoration-bloom-ink/30 underline-offset-4 hover:decoration-bloom-ink"
                         >
                           {item.product_name}

@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import { api } from '@/lib/api'
 import { money, type PriceHistoryPoint } from '@/lib/product-contracts'
 
-export default function PricingChart({ productId }: { productId: string }) {
+export default function PricingChart({ productId, size }: { productId: string; size?: string }) {
   const [history, setHistory] = useState<PriceHistoryPoint[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [days, setDays] = useState(30)
@@ -32,7 +32,7 @@ export default function PricingChart({ productId }: { productId: string }) {
         <select className="bloom-input w-auto" value={days} onChange={event => setDays(Number(event.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select>
       </label>
     </div>
-    <p className="mt-3 max-w-2xl text-sm text-bloom-ink/85">Listed prices across all package sizes, grouped by the date each was last checked. These are observations, not a complete price-change history or a like-for-like trend. Promotions are not included.</p>
+    <p className="mt-3 max-w-2xl text-sm text-bloom-ink/85">Listed prices for {size ? `this package (${size})` : 'all package sizes'}, grouped by the date each was last checked. These are observations, not a complete price-change history or a like-for-like trend. Promotions are not included.</p>
     {status === 'loading' ? <p role="status" className="py-10">Loading price observations…</p>
       : status === 'error' ? <div role="alert" className="py-6"><p>Price observations could not be loaded. Current offers are still available above.</p><button className="bloom-button-secondary mt-4" onClick={() => setRetry(value => value + 1)}>Retry price observations</button></div>
       : history.length === 0 ? <p role="status" className="py-8 text-bloom-ink/85">No price observations in this period. Try a longer period or compare current offers.</p>
@@ -51,7 +51,7 @@ export default function PricingChart({ productId }: { productId: string }) {
         <details className="mt-5">
           <summary className="min-h-[44px] cursor-pointer py-3 font-bold underline underline-offset-4">View price data ({history.length} dates)</summary>
           <div className="overflow-x-auto" role="region" aria-label="Price observation data" tabIndex={0}>
-            <table className="w-full text-left text-sm tabular-nums"><caption className="sr-only">Listed prices by date last checked, all package sizes</caption><thead><tr>{['Date', 'Low', 'Average', 'High'].map(label => <th key={label} scope="col" className="py-3 pr-3">{label}</th>)}</tr></thead><tbody>
+            <table className="w-full text-left text-sm tabular-nums"><caption className="sr-only">Listed prices by date last checked, {size ?? 'all package sizes'}</caption><thead><tr>{['Date', 'Low', 'Average', 'High'].map(label => <th key={label} scope="col" className="py-3 pr-3">{label}</th>)}</tr></thead><tbody>
               {history.map(point => <tr key={point.date} className="border-t border-bloom-line"><th scope="row" className="py-3 pr-3 font-normal">{date(point.date)}</th><td className="pr-3">{money(point.min)}</td><td className="pr-3">{money(point.avg)}</td><td>{money(point.max)}</td></tr>)}
             </tbody></table>
           </div>

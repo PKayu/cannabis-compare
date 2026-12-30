@@ -29,7 +29,7 @@ export default function PriceBoard() {
         {gaps === null ? <p role="status" className="flex min-h-[26rem] items-center justify-center text-bloom-cream/85">Checking today’s prices…</p> : <>
           <ul className="divide-y divide-bloom-cream/20">
             {gaps.map(gap => <li key={`${gap.id}-${gap.weight}`}>
-              <Link href={`/products/${gap.id}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-4">
+              <Link href={`/products/${gap.variant_id ?? gap.id}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 py-4">
                 <span className="min-w-0">
                   <span className="block font-bold leading-snug underline-offset-4 group-hover:underline sm:text-lg">{gap.name}</span>
                   <span className="mt-1 block text-sm text-bloom-cream/85">{gap.brand ?? 'Brand not reported'} · {gap.weight}</span>

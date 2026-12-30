@@ -63,6 +63,8 @@ Utah Cannabis Aggregator — price comparison for Utah Medical Cannabis patients
 
 `product_identity.py` caps a high score when the names' distinguishing words (strain, form, pack size) disagree, because names from one store share most of their wording. Hardware only matches an identical name and brand.
 
+Flower, vapes and concentrates of another weight match as another size of the same parent, if the form is the same too; the size is taken out of the name and wins over the store's weight field (`split_package_size`). Edibles, tinctures and topicals do not: some stores give their mg per piece, others per package.
+
 On flag resolution: `flag.original_url` flows through `ScraperFlagProcessor` → `Price.product_url`.
 
 ### Scraper Self-Registration Pattern

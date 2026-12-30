@@ -218,6 +218,7 @@ class CuraleafBaseScraper(BaseScraper):
     """
 
     store_slug: str = ""  # Overridden by each location subclass
+    piece_strength = "weight"
 
     @property
     def store_url(self) -> str:

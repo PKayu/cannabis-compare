@@ -309,6 +309,8 @@ class WholesomeCoScraper(PlaywrightScraper):
     - THC/CBD data in .productListItem-attrs
     """
 
+    piece_strength = "weight"
+
     def __init__(self, dispensary_id: str = "wholesomeco"):
         super().__init__(
             menu_url="https://www.wholesome.co/shop",

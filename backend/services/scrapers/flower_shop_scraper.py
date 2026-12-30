@@ -179,6 +179,8 @@ class FlowerShopBaseScraper(BaseScraper):
 
     BASE_URL = "https://theflowershopusa.com"
 
+    piece_strength = "weight"
+
     def __init__(self, dispensary_id: str):
         super().__init__(dispensary_id=dispensary_id)
 

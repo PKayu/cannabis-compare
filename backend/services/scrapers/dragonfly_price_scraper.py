@@ -204,6 +204,8 @@ class DragonFlyWellnessPriceScraper(BaseScraper):
     API key is public and embedded in the storefront.
     """
 
+    piece_strength = "weight"
+
     def __init__(self, dispensary_id: str = "dragonfly-price"):
         super().__init__(dispensary_id=dispensary_id)
 

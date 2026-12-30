@@ -1,5 +1,9 @@
 """
-One-time grouping of saved products that are sizes of the same product.
+One-time grouping of saved products that turned out to be the same product.
+
+group_saved_sizes: sizes of flower, vapes and concentrates.
+group_saved_edibles: edibles whose strength was saved per piece for some stores
+and per package for others.
 
 Until December 2026 a different weight counted against a match, so most sizes of
 flower, vapes and concentrates were saved as products of their own. The scraper
@@ -11,16 +15,18 @@ product would take many minutes across a network.
 """
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 import math
 import re
 
 import sqlalchemy as sa
 
 from services.normalization.matcher import ProductMatcher
-from services.normalization.name_cleaner import strip_trailing_separators
+from services.normalization.name_cleaner import clean_product_name, strip_trailing_separators
 from services.normalization.product_identity import same_form
-from services.normalization.weight_parser import SOLD_BY_WEIGHT, split_package_size
+from services.normalization.weight_parser import (
+    SOLD_BY_STRENGTH, SOLD_BY_WEIGHT, package_strength, parse_weight, same_strength, split_package_size
+)
 
 _CHUNK = 500
 
@@ -32,6 +38,7 @@ _products = sa.table("products", *map(sa.column, (
     "master_product_id", "is_master", "is_active", "created_at",
 )))
 _brands = sa.table("brands", sa.column("id"), sa.column("name"))
+_dispensaries = sa.table("dispensaries", sa.column("id"), sa.column("name"))
 _prices = sa.table("prices", *map(sa.column, (
     "id", "product_id", "dispensary_id", "in_stock", "last_updated",
 )))
@@ -107,21 +114,152 @@ def group_saved_sizes(connection: sa.engine.Connection) -> Dict[str, int]:
     counts["names_cleaned"] = len(names)
     if not winner_of and not combined:
         return counts
-    counts["products_folded"] = len(winner_of)
+    counts.update(_fold(connection, winner_of, combined, variants, _same_size))
+    return counts
 
+
+def clean_saved_names(connection: sa.engine.Connection) -> int:
+    """
+    Take the town of Dragonfly's Price, UT store out of saved product names.
+
+    Args:
+        connection: Connection to the database to change
+
+    Returns:
+        Number of names changed
+    """
+    saved = connection.execute(
+        sa.select(_products.c.id, _products.c.name).where(_products.c.name.like("%Price%"))
+    ).all()
+    names = {row.id: clean_product_name(row.name) for row in saved}
+    names = {row.id: names[row.id] for row in saved if names[row.id] != row.name}
+    _update(connection, _products.c.name, names)
+    return len(names)
+
+
+def group_saved_edibles(
+    connection: sa.engine.Connection, piece_strength: Dict[str, Optional[str]]
+) -> Dict[str, int]:
+    """
+    Save the strength of edibles per package, then fold those that match into one product.
+
+    A variant sold by stores that count differently is left alone, since its
+    strength cannot mean both; the next scrape moves its listings. Run this only
+    once, as a converted strength cannot be told from one per piece. The caller
+    owns the transaction.
+
+    Args:
+        connection: Connection to the database to change
+        piece_strength: BaseScraper.piece_strength by dispensary name
+
+    Returns:
+        Counts of strengths converted, products folded in, variants combined and
+        prices dropped as duplicates
+    """
+    rows = [
+        dict(row._mapping) for row in connection.execute(
+            sa.select(_products)
+            .where(_products.c.product_type.in_(SOLD_BY_STRENGTH), _products.c.is_active.is_(sa.true()))
+            .order_by(_products.c.created_at, _products.c.id)
+        )
+    ]
+    brands = dict(connection.execute(sa.select(_brands.c.id, _brands.c.name)).all())
+    conventions = defaultdict(set)
+    for product_id, dispensary in connection.execute(
+        sa.select(_prices.c.product_id, _dispensaries.c.name)
+        .join(_dispensaries, _dispensaries.c.id == _prices.c.dispensary_id)
+        .join(_products, _products.c.id == _prices.c.product_id)
+        .where(_products.c.product_type.in_(SOLD_BY_STRENGTH))
+    ):
+        if dispensary in piece_strength:
+            conventions[product_id].add(piece_strength[dispensary])
+
+    converted = []
+    variants: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    combined: Dict[str, str] = {}
+    for row in rows:
+        if row["is_master"] or not row["master_product_id"]:
+            continue
+        strengths = {
+            package_strength(row["name"], row["weight"], convention)
+            for convention in conventions[row["id"]]
+        }
+        if len(strengths) > 1:
+            continue
+        weight, grams = parse_weight(next(iter(strengths), None))
+        if weight and weight != row["weight"]:
+            row.update(weight=weight, weight_grams=grams)
+            converted.append(row)
+        siblings = variants[row["master_product_id"]]
+        twin = next((v for v in siblings if _same_size(v, row)), None)
+        if twin:
+            combined[row["id"]] = twin["id"]
+        else:
+            siblings.append(row)
+    _update(connection, _products.c.weight, {row["id"]: row["weight"] for row in converted})
+    _update(connection, _products.c.weight_grams, {row["id"]: row["weight_grams"] for row in converted})
+
+    kept: Dict[tuple, List[Dict[str, Any]]] = defaultdict(list)
+    winner_of: Dict[str, str] = {}
+    names: Dict[str, str] = {}
+    for master in (row for row in rows if row["is_master"]):
+        brand = ProductMatcher.normalize_brand_name(brands.get(master["brand_id"], ""))
+        group = kept[(brand, master["product_type"])]
+        winner = next((
+            other for other in group
+            if any(
+                ProductMatcher.is_same_edible(
+                    brand, master["name"], variant["weight_grams"],
+                    brand, other["name"], {v["weight_grams"] for v in variants[other["id"]]},
+                )
+                for variant in variants[master["id"]]
+            )
+        ), None)
+        if winner:
+            winner_of[master["id"]] = winner["id"]
+            names.update({variant["id"]: winner["name"] for variant in variants[master["id"]]})
+        else:
+            group.append(master)
+    _update(connection, _products.c.name, names)
+
+    counts = {"strengths_converted": len(converted), "products_folded": 0, "variants_combined": 0, "prices_dropped": 0}
+    if winner_of or combined:
+        counts.update(_fold(connection, winner_of, combined, variants, _same_batch))
+    return counts
+
+
+def _fold(
+    connection: sa.engine.Connection,
+    winner_of: Dict[str, str],
+    combined: Dict[str, str],
+    variants: Dict[str, List[Dict[str, Any]]],
+    is_twin: Callable[[Dict[str, Any], Dict[str, Any]], bool]
+) -> Dict[str, int]:
+    """
+    Move the variants of each product to the one it is folded into.
+
+    Args:
+        connection: Connection to the database to change
+        winner_of: Kept product by the product folded into it
+        combined: Kept variant by the variant folded into it, so far
+        variants: Variants by product
+        is_twin: Whether two variants become one
+
+    Returns:
+        Counts of products folded in, variants combined and prices dropped
+    """
     # Variants move to the kept product, combining those of the same size
     parent_of: Dict[str, str] = {}
     for loser_id, winner_id in winner_of.items():
         for variant in variants[loser_id]:
             parent_of[variant["id"]] = winner_id
-            twin = next((v for v in variants[winner_id] if _same_size(v, variant)), None)
+            twin = next((v for v in variants[winner_id] if is_twin(v, variant)), None)
             if twin:
                 combined[variant["id"]] = twin["id"]
             else:
                 variants[winner_id].append(variant)
     combined = {id_: combined.get(twin_id, twin_id) for id_, twin_id in combined.items()}
-    counts["variants_combined"] = len(combined)
-    counts["prices_dropped"] = _move_prices(connection, combined)
+    dropped = _move_prices(connection, combined)
 
     # Products folded into a loser earlier on must follow it
     for chunk in _chunks(list(winner_of)):
@@ -137,7 +275,7 @@ def group_saved_sizes(connection: sa.engine.Connection) -> Dict[str, int]:
         connection.execute(sa.update(_products).where(_products.c.id.in_(chunk)).values(is_master=sa.false()))
 
     _move_references(connection, winner_of, combined)
-    return counts
+    return {"products_folded": len(winner_of), "variants_combined": len(combined), "prices_dropped": dropped}
 
 
 def _is_misread(variant: Dict[str, Any]) -> bool:
@@ -188,6 +326,11 @@ def _same_size(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     if a["weight_grams"] is None or b["weight_grams"] is None:
         return a["weight_grams"] is b["weight_grams"]
     return math.isclose(a["weight_grams"], b["weight_grams"], rel_tol=0.01)
+
+
+def _same_batch(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Whether two variants of an edible are as strong, allowing for batches."""
+    return _same_size(a, b) or same_strength(a["weight_grams"], b["weight_grams"])
 
 
 def _move_prices(connection: sa.engine.Connection, combined: Dict[str, str]) -> int:

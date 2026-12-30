@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from models import Product, Price, Dispensary, ScraperRun
 from services.normalization.scorer import ConfidenceScorer
+from services.normalization.weight_parser import SOLD_BY_STRENGTH, package_strength
 from services.scrapers.registry import ScraperRegistry
 
 logger = logging.getLogger(__name__)
@@ -117,6 +118,12 @@ class ScraperRunner:
                     "scraper_id": scraper_id,
                     "run_id": run_log.id
                 }
+
+            for scraped in products:
+                if (scraped.category or "").lower() in SOLD_BY_STRENGTH:
+                    scraped.weight = package_strength(
+                        scraped.name, scraped.weight, scraper.piece_strength
+                    )
 
             logger.info(f"Scraped {len(products)} products from {config.name}. Saving to DB...")
 

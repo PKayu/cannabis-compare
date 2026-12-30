@@ -7,6 +7,8 @@ import math
 import re
 from typing import Tuple, Optional
 
+from services.normalization.product_identity import piece_count
+
 
 # Conversion factors to grams
 _UNIT_TO_GRAMS = {
@@ -43,6 +45,17 @@ _NUMERIC_UNIT_PATTERN = re.compile(
 # Edibles and the like are left out: their mg is a strength, which some stores
 # give per piece and others per package.
 SOLD_BY_WEIGHT = frozenset({"flower", "vape", "concentrate"})
+
+# Types whose mg is a strength. Saved per package, see package_strength
+SOLD_BY_STRENGTH = frozenset({"edible", "tincture"})
+
+# Labs measure each batch, so the same product is listed at 93mg and at 100mg
+_STRENGTH_TOLERANCE = 0.12
+
+_STRENGTH = re.compile(r'^\s*(\d+(?:\.\d+)?|\.\d+)\s*(mg|g)\s*$', re.IGNORECASE)
+_MG = r'(\d+(?:\.\d+)?)\s*mg'
+_THC_IN_NAME = re.compile(rf'thc\s*:?\s*{_MG}|{_MG}\s*thc', re.IGNORECASE)
+_MG_IN_NAME = re.compile(_MG, re.IGNORECASE)
 
 # A size written anywhere in a name, but not a cannabinoid amount ("330mg THC")
 _SIZE_IN_NAME = re.compile(
@@ -186,6 +199,55 @@ def extract_weight_from_name(product_name: str) -> Tuple[str, Optional[str], Opt
             return clean_name, label, grams
 
     return product_name, None, None
+
+
+def same_strength(a: Optional[float], b: Optional[float]) -> bool:
+    """Whether two strengths can be batches of the same product."""
+    return bool(a and b) and abs(a - b) <= _STRENGTH_TOLERANCE * max(a, b)
+
+
+def package_strength(
+    name: str, raw_weight: Optional[str], piece_strength: Optional[str]
+) -> Optional[str]:
+    """
+    State the strength of an edible in mg for the whole package.
+
+    Args:
+        name: Product name, which holds the number of pieces
+        raw_weight: Strength reported by the store, e.g. "10mg" or "0.1g"
+        piece_strength: Where the store gives mg per piece, see BaseScraper
+
+    Returns:
+        Strength of the package, e.g. "100mg". Unchanged when it is not a strength
+        in mg or g, or the number of pieces is needed but not stated.
+    """
+    stated = _STRENGTH.match(raw_weight or "")
+    count = piece_count(name)
+    if stated:
+        mg = float(stated.group(1)) * (1000 if stated.group(2).lower() == "g" else 1)
+        if piece_strength == "weight" and count:
+            mg *= count
+    elif piece_strength == "name" and count and parse_weight(raw_weight)[1] is None:
+        mg = _piece_mg_in_name(name)
+        if not mg:
+            return raw_weight
+        mg *= count
+    else:
+        return raw_weight
+    if not 0 < mg < 5000:  # Heavier is the weight of the package itself
+        return raw_weight
+    return f"{round(mg, 0 if mg >= 10 else 1):g}mg"
+
+
+def _piece_mg_in_name(name: str) -> Optional[float]:
+    """The THC per piece in a name, or its only amount if that is not of something else."""
+    thc = _THC_IN_NAME.search(name)
+    if thc:
+        return float(thc.group(1) or thc.group(2))
+    amounts = _MG_IN_NAME.findall(name)
+    if len(amounts) != 1 or ("cbd" in name.lower() and "thc" not in name.lower()):
+        return None
+    return float(amounts[0])
 
 
 def split_package_size(name: str, raw_weight: Optional[str]) -> Tuple[str, Optional[str]]:

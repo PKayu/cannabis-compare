@@ -19,7 +19,8 @@ import math
 
 from services.normalization.matcher import ProductMatcher
 from services.normalization.weight_parser import (
-    SOLD_BY_WEIGHT, extract_weight_from_name, parse_weight, split_package_size
+    SOLD_BY_STRENGTH, SOLD_BY_WEIGHT, extract_weight_from_name, parse_weight,
+    same_strength, split_package_size
 )
 from services.normalization.name_cleaner import clean_product_name, strip_trailing_separators
 from services.scrapers.base_scraper import ScrapedProduct
@@ -66,6 +67,13 @@ def find_or_create_variant(
         for sibling in siblings:
             if math.isclose(sibling.weight_grams, weight_g, rel_tol=0.01):
                 return sibling
+        # Batches of an edible differ a little in strength
+        batches = [
+            s for s in siblings
+            if s.product_type.lower() in SOLD_BY_STRENGTH and same_strength(s.weight_grams, weight_g)
+        ]
+        if batches:
+            return min(batches, key=lambda s: abs(s.weight_grams - weight_g))
     else:
         # Look for a weightless variant (active only — merge losers are
         # soft-deleted, demoted non-masters that must not collect prices)

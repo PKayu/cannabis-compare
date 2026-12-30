@@ -31,9 +31,12 @@ _PIECE_STRENGTH = {
     "Dragonfly Wellness Salt Lake City": None,
     "Curaleaf Lehi": "weight",
     "Curaleaf Park City": "weight",
+    "Curaleaf Payson": "weight",
     "Curaleaf Provo": "weight",
     "Curaleaf Springville": "weight",
     "Dragonfly Wellness Price": "weight",
+    "The Flower Shop Logan": "weight",
+    "The Flower Shop Ogden": "weight",
     "WholesomeCo": "weight",
 }
 

@@ -100,6 +100,8 @@ def test_migration_states_what_the_scrapers_do():
     declared["WholesomeCo"] = main.WholesomeCoPlaywrightScraper.piece_strength
     for dispensary, convention in migration._PIECE_STRENGTH.items():
         assert declared[dispensary] == convention, dispensary
+    left_out = {name for name, convention in declared.items() if convention} - set(migration._PIECE_STRENGTH)
+    assert not left_out
 
 
 @pytest.fixture

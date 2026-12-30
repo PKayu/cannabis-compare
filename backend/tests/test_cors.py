@@ -31,3 +31,9 @@ def test_browser_preflight_allows_every_route_method(method: str) -> None:
     )
     assert response.status_code == 200
     assert method in response.headers["access-control-allow-methods"]
+
+
+def test_browsers_can_read_the_result_count() -> None:
+    """Search reports how many products match in a header, which browsers hide by default."""
+    response = TestClient(app).get("/health", headers={"Origin": _allowed_origins[0]})
+    assert "X-Total-Count" in response.headers["access-control-expose-headers"]

@@ -5,7 +5,7 @@ import { api } from '@/lib/api'
 
 interface Suggestion { id: string; name: string; brand: string | null; type: string }
 
-export default function SearchBar({ onSearch, initialQuery = '' }: { onSearch: (query: string) => Promise<void> | void; initialQuery?: string }) {
+export default function SearchBar({ onSearch, initialQuery = '', allowEmpty = false }: { onSearch: (query: string) => Promise<void> | void; initialQuery?: string; allowEmpty?: boolean }) {
   const [query, setQuery] = useState(initialQuery)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const [show, setShow] = useState(false)
@@ -29,7 +29,7 @@ export default function SearchBar({ onSearch, initialQuery = '' }: { onSearch: (
 
   const submit = (value: string) => {
     const trimmed = value.trim()
-    if (trimmed.length < 2) { setError('Enter at least 2 characters to search.'); return }
+    if (trimmed.length < 2 && !(allowEmpty && trimmed === '')) { setError('Enter at least 2 characters to search.'); return }
     setQuery(trimmed); setShow(false); setError(''); void onSearch(trimmed)
   }
 

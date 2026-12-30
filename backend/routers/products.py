@@ -2,7 +2,7 @@
 from collections import defaultdict
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, func, or_
 from database import get_db
 from models import Product, Price, Dispensary, Promotion
 from rapidfuzz import fuzz
@@ -273,7 +273,12 @@ def get_related_products(
         if master:
             target = master
 
-    # Load all master products of the same type (excluding the target)
+    # Load all master products of the same type that can be bought now (excluding the target)
+    in_stock_ids = (
+        db.query(func.coalesce(Product.master_product_id, Product.id))
+        .join(Price, Price.product_id == Product.id)
+        .filter(Price.in_stock.is_(True))
+    )
     candidates = (
         db.query(Product)
         .options(joinedload(Product.brand))
@@ -281,6 +286,7 @@ def get_related_products(
             Product.is_master.is_(True),
             Product.id != target.id,
             Product.product_type == target.product_type,
+            Product.id.in_(in_stock_ids),
         )
         .all()
     )

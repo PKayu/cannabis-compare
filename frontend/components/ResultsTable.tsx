@@ -24,6 +24,7 @@ export default function ResultsTable({ products, returnTo = '/products/search' }
         <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-bloom-ink/20 pt-4">
           <div>
             <p className="text-2xl font-bold leading-tight tabular-nums">{money(product.min_price)}{product.min_price !== product.max_price && <span className="text-lg"> – {money(product.max_price)}</span>}</p>
+            {product.price_per_gram != null && <p className="text-sm font-bold tabular-nums">{money(product.price_per_gram)} per gram{sizes.length > 1 && product.price_per_gram_size ? ` for ${product.price_per_gram_size}g` : ''}</p>}
             <p className="text-sm text-bloom-ink/85">{product.dispensary_count} {product.dispensary_count === 1 ? 'dispensary' : 'dispensaries'}{sizes.length > 1 && ', all sizes'}</p>
           </div>
           <Link href={href} className="bloom-button">See prices<span className="sr-only"> for {product.name}</span> <span aria-hidden="true">→</span></Link>

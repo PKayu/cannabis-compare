@@ -1,5 +1,5 @@
 import { comparisonGroups, offerDestination, potency, safeDispensaryUrl, updatedLabel, type ProductDetail, type ProductOffer } from '../product-contracts'
-import { DEFAULT_FILTERS, filterError, readSearch, searchParams } from '../search-state'
+import { activeFilterCount, canSearch, DEFAULT_FILTERS, filterError, readSearch, searchParams } from '../search-state'
 
 const product: ProductDetail = {
   id: 'master', name: 'Example', brand: null, brand_id: null, product_type: 'flower',
@@ -38,6 +38,14 @@ test('does not confuse missing potency or timestamps with zero or freshness', ()
   // UTC with or without a marker, shown as the date in Utah
   expect(updatedLabel('2026-12-29T20:28:56.690328')).toBe('Last checked Dec 29, 2026')
   expect(updatedLabel('2026-12-30T03:00:00Z')).toBe('Last checked Dec 29, 2026')
+})
+test('lists products for a search or a narrowing filter, but not for a sort alone', () => {
+  const filters = { ...DEFAULT_FILTERS, dispensary: 'shop', brand: 'A & B', size: 3.5, sortBy: 'price_per_gram' as const }
+  expect(readSearch(searchParams('', filters))).toEqual({ query: '', filters })
+  expect(activeFilterCount(filters)).toBe(3)
+  expect([canSearch('', filters), canSearch('blue', DEFAULT_FILTERS)]).toEqual([true, true])
+  expect([canSearch('', { ...DEFAULT_FILTERS, sortBy: 'price_per_gram' }), canSearch('b', filters)]).toEqual([false, false])
+  expect(readSearch(new URLSearchParams('size=-1&brand= ')).filters).toEqual(DEFAULT_FILTERS)
 })
 test('round-trips deep-linked filters, zero values, query and server sorting', () => {
   const filters = { ...DEFAULT_FILTERS, productType: 'flower', minPrice: 0, maxPrice: 50, minThc: 15, maxCbd: 1, sortBy: 'price_low' as const }

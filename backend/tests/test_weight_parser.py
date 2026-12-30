@@ -153,6 +153,12 @@ class TestSplitPackageSize:
         ("Cherry Pie (330mg THC / 303mg CBG) Cartridge", "1g"),
         ("Distillate Syringe 800mg", "1g"),
         ("Blue Dream 0.5g 2pk", "1g"),
+        ("Blue Dream 0.5g 2-pack", "1g"),
+        ("Blue Dream 0.5g x 2", "1g"),
+        ("Blue Dream 0.5g Pack of 2", "1g"),
+        ("Blue Dream 2 x 0.5g", "1g"),
+        ("Blue Dream 1/8 oz", "3.5g"),
+        ("Blue Dream 1 / 8 oz", "3.5g"),
         ("Blue Dream 1g or 2g", "1g"),
         ("3.5g", "3.5g"),
     ])

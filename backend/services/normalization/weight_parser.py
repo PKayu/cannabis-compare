@@ -50,8 +50,15 @@ _SIZE_IN_NAME = re.compile(
     r'(?P<unit>g|gms?|grams?|oz|ounces?|mg)\b(?!\s*(?:thc|cbd|cbg|cbn))',
     re.IGNORECASE
 )
-# Pack counts make it unclear whether a size is per piece or per package
-_PACK_COUNT = re.compile(r'\b\d+\s*(?:x|ct|pk|packs?|counts?|pcs?|pieces?)\b', re.IGNORECASE)
+# Left alone: pack counts ("2pk", "2-pack", "pack of 2", "0.5g x 2"), where the
+# size may be per piece, and fractions ("1 / 8 oz"), whose denominator is no size
+_UNCLEAR_SIZE = re.compile(
+    r'\b\d+\s*-?\s*(?:x|ct|pk|packs?|counts?|pcs?|pieces?)\b'
+    r'|\bpacks?\s+of\s+\d'
+    r'|\b(?:g|gms?|grams?|mg|oz)\s*x\s*\d+\b'
+    r'|\d\s*/\s*\d+\s*(?:oz|ounces?)\b',
+    re.IGNORECASE
+)
 _EMPTY_BRACKETS = re.compile(r'\(\s*\)|\[\s*\]|\{\s*\}')
 _REPEATED_SEPARATORS = re.compile(r'(\s[|–—-])(?:\s+[|–—-](?=\s|$))+')
 
@@ -197,7 +204,7 @@ def split_package_size(name: str, raw_weight: Optional[str]) -> Tuple[str, Optio
         the name states no size, or it is unclear what the size refers to.
     """
     sizes = list(_SIZE_IN_NAME.finditer(name or ""))
-    if len(sizes) != 1 or _PACK_COUNT.search(name):
+    if len(sizes) != 1 or _UNCLEAR_SIZE.search(name):
         return name, raw_weight
 
     size = sizes[0]

@@ -1,0 +1,37 @@
+/* Arial resized to match each font while it loads. These are the values next/font/google
+   used; next/font/local computes different ones from the variable files' default weight. */
+@font-face {
+  font-family: 'DM Sans Fallback';
+  src: local('Arial');
+  ascent-override: 94.90%;
+  descent-override: 29.66%;
+  line-gap-override: 0%;
+  size-adjust: 104.53%;
+}
+
+@font-face {
+  font-family: 'Lobster Fallback';
+  src: local('Arial');
+  ascent-override: 113.72%;
+  descent-override: 28.43%;
+  line-gap-override: 0%;
+  size-adjust: 87.93%;
+}
+
+@font-face {
+  font-family: 'Fredoka Fallback';
+  src: local('Arial');
+  ascent-override: 95.64%;
+  descent-override: 23.17%;
+  line-gap-override: 0%;
+  size-adjust: 101.84%;
+}
+
+@font-face {
+  font-family: 'Nunito Fallback';
+  src: local('Arial');
+  ascent-override: 99.71%;
+  descent-override: 34.82%;
+  line-gap-override: 0%;
+  size-adjust: 101.39%;
+}

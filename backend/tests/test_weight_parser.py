@@ -143,6 +143,8 @@ class TestSplitPackageSize:
         # The store's own weight field is wrong or empty
         ("Betty Flower 28g TIGER BOMB", "3.5g", ("Betty Flower TIGER BOMB", "28g")),
         ("Black Ube 1g | Vape Cart", "N/A", ("Black Ube | Vape Cart", "1g")),
+        # A single pre-roll is no pack
+        ("Blue Dream 1g Pre-Roll", "0.5g", ("Blue Dream Pre-Roll", "1g")),
     ])
     def test_size_leaves_the_name(self, name, weight, expected):
         assert split_package_size(name, weight) == expected
@@ -159,6 +161,13 @@ class TestSplitPackageSize:
         ("Blue Dream 2 x 0.5g", "1g"),
         ("Blue Dream 1/8 oz", "3.5g"),
         ("Blue Dream 1 / 8 oz", "3.5g"),
+        ("Blue Dream 0.5g (2)", "1g"),
+        ("Blue Dream 0.5g Twin Pack", "1g"),
+        ("Blue Dream 0.5g Double Pack", "1g"),
+        ("Blue Dream 0.5g 2 Pre-Rolls", "1g"),
+        ("Blue Dream 0.5g 2 Joints", "1g"),
+        ("Blue Dream 0.5 g \u00d7 2", "1g"),
+        ("Blue Dream 2\u00d70.5g", "1g"),
         ("Blue Dream 1g or 2g", "1g"),
         ("3.5g", "3.5g"),
     ])

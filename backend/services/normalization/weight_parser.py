@@ -63,12 +63,17 @@ _SIZE_IN_NAME = re.compile(
     r'(?P<unit>g|gms?|grams?|oz|ounces?|mg)\b(?!\s*(?:thc|cbd|cbg|cbn))',
     re.IGNORECASE
 )
-# Left alone: pack counts ("2pk", "2-pack", "pack of 2", "0.5g x 2"), where the
-# size may be per piece, and fractions ("1 / 8 oz"), whose denominator is no size
+# Left alone: pack counts ("2pk", "2-pack", "pack of 2", "0.5g x 2", "0.5g (2)",
+# "twin pack", "2 pre-rolls"), where the size may be per piece, and fractions
+# ("1 / 8 oz"), whose denominator is no size
 _UNCLEAR_SIZE = re.compile(
     r'\b\d+\s*-?\s*(?:x|ct|pk|packs?|counts?|pcs?|pieces?)\b'
     r'|\bpacks?\s+of\s+\d'
     r'|\d\s*(?:g|gms?|grams?|mg|oz)\s*x\s*\d+\b'
+    r'|\d\s*\u00d7|\u00d7\s*\d'
+    r'|\(\s*\d+\s*\)'
+    r'|\b(?:twin|double|triple|duo)[\s-]*packs?\b'
+    r'|\b(?:[2-9]|\d{2,})\s*-?\s*(?:pre[\s-]?rolls?|joints?|blunts?|cones?)\b'
     r'|\d\s*/\s*\d+\s*(?:oz|ounces?)\b',
     re.IGNORECASE
 )

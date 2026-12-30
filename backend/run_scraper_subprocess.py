@@ -21,10 +21,11 @@ from services.scrapers.playwright_scraper import (  # noqa: F401
     WholesomeCoScraper,
 )
 from services.scrapers.curaleaf_scraper import (  # noqa: F401
-    CuraleafScraper,
+    CuraleafLehiScraper,
     CuraleafProvoScraper,
     CuraleafSpringvilleScraper,
     CuraleafPaysonScraper,
+    CuraleafParkCityScraper,
 )
 from services.scrapers.beehive_farmacy_scraper import (  # noqa: F401
     BeehiveFarmacyBrighamScraper,
@@ -42,7 +43,6 @@ from services.scrapers.flower_shop_scraper import (  # noqa: F401
 )
 from services.scrapers.the_forest_scraper import TheForestMurrayScraper  # noqa: F401
 from services.scrapers.dragonfly_price_scraper import DragonFlyWellnessPriceScraper  # noqa: F401
-from services.scrapers.curaleaf_park_city_scraper import CuraleafParkCityScraper  # noqa: F401
 
 # Configure logging
 logging.basicConfig(

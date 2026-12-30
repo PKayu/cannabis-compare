@@ -5,19 +5,16 @@ The Flower Shop operates two Utah locations:
   - Logan (North Logan, 2150 N Main, Suite 1, North Logan, UT 84341) — iHeartJane store ID 5150
   - Ogden (South Ogden, 3775 S Wall Ave, South Ogden, UT 84405)     — iHeartJane store ID 5151
 
-Both locations embed iHeartJane's "frameless boost" menu on their website. The public REST
-API at api.iheartjane.com is gated (HTTP 403 for server-to-server calls), but the menu
-product data is served via a separate merchandising API at dmerch.iheartjane.com using POST
-requests with a publicly embedded JDM API key.
+Both locations share one website whose menu runs on iHeartJane.
 
-Scraping strategy:
-  1. Use Playwright to navigate to each category page:
-       https://theflowershopusa.com/{location}/menu/{kind}
-  2. Intercept the POST response from dmerch.iheartjane.com/v2/multi, which returns all
-     products for that category (placement="menu_inline_table").
-  3. Parse product attributes from the nested search_attributes dict.
+Scraping strategy, for each category page
+(https://theflowershopusa.com/menu/{location}/{kind}):
+  1. Read the page's own data, which holds the first products in full and the IDs
+     of the rest.
+  2. Scroll. The page requests the rest from dmerch.iheartjane.com/v2/smartpage,
+     up to 60 at a time, and we read those responses.
 
-Product data structure (inside each item's search_attributes):
+Product data structure (attributes on the page, search_attributes in responses):
   name              — product name
   brand             — brand name (string)
   kind              — category: flower / vape / edible / extract / tincture / topical
@@ -26,10 +23,9 @@ Product data structure (inside each item's search_attributes):
   available_weights — list of weight options (e.g. ["gram"], ["eighth ounce"])
   price_gram        — price per gram (if applicable)
   price_eighth_ounce / price_half_ounce / etc — weight-specific prices
-  url_slug          — used to construct the product URL
 
-URL construction:
-  https://theflowershopusa.com/{location}/products/{url_slug}
+Product links open the category page at the right store. The site's product pages
+do not say which store they are for, and show new visitors one in Arizona.
 
 Weight mapping (iHeartJane label → standard weight string):
   "gram"          → "1g"
@@ -42,9 +38,10 @@ Weight mapping (iHeartJane label → standard weight string):
   "each"          → "each"
 """
 
+import json
 import logging
 import re
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from playwright.async_api import async_playwright
 
@@ -101,6 +98,67 @@ _WEIGHT_PRICE_FIELDS = {
 _PROMO_KEYWORDS = {"your first app order", "first time order", "app order discount"}
 
 
+_PAGE_ATTEMPTS = 3
+_MAX_SCROLLS = 20
+
+# The category's product list from the page's own data, as a JSON string
+_MENU_DATA_SCRIPT = """() => {
+    const router = window.__reactRouterDataRouter;
+    const pages = Object.values((router && router.state.loaderData) || {});
+    const menu = pages.find(page => page && page.recommendedSortResults);
+    return menu ? menu.recommendedSortResults : null;
+}"""
+
+
+# Strengths edibles are sold in. Names give each batch's lab result instead
+# ("9.79mg THC per Piece"), which would make every batch a new product.
+_STRENGTHS = (1, 2.5, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500)
+
+_LAB_RESULT_RE = re.compile(r"\(([^)]*(?:%|\bper\b)[^)]*)\)", re.IGNORECASE)
+_MG_RE = re.compile(r"([\d.]+)\s*mg", re.IGNORECASE)
+_THC_MG_RE = re.compile(r"([\d.]+)\s*mg\s*THC", re.IGNORECASE)
+
+
+def _clean_name(raw_name: str, subtype: str, kind: str) -> str:
+    """
+    Turn a menu name into one that stays the same from batch to batch.
+
+    Args:
+        raw_name: Name on the menu
+        subtype: iHeartJane's brand_subtype, e.g. "Tops" or "Cured Resin Cartridge"
+        kind: iHeartJane kind
+
+    Returns:
+        The name without lab results or sizes, with its form or grade added
+    """
+    def nominal(match: "re.Match[str]") -> str:
+        strength = _MG_RE.search(match.group(1))
+        if kind != "edible" or not strength:
+            return ""
+        value = float(strength.group(1))
+        return f"({min(_STRENGTHS, key=lambda s: abs(s - value)):g}mg)"
+
+    name = _LAB_RESULT_RE.sub(nominal, raw_name)
+    name = re.sub(
+        r"\s*\[\d+\.?\d*\s*(?:g|grams?|mg|ml|oz|count)\]\s*", " ", name, flags=re.IGNORECASE
+    )
+    name = re.sub(r"\s+", " ", name).strip(" |")
+
+    # Cartridges, disposables and waxes of one strain often share a name, as do
+    # the "Tops" and "Choice" grades of flower
+    if kind in ("vape", "extract") or subtype in ("Tops", "Choice"):
+        present = set(re.findall(r"[\w-]+", name.lower()))
+        missing = [w for w in subtype.split() if w != "|" and w.lower() not in present]
+        name = " ".join([name] + missing)
+    return name
+
+
+def _piece_strength(name: str) -> str:
+    """Strength of one piece, e.g. "10mg" for "Berry Down (10mg)[10pk]", else "each"."""
+    strength = _THC_MG_RE.search(name) or _MG_RE.search(name)
+    return f"{float(strength.group(1)):g}mg" if strength else "each"
+
+
 # ---------------------------------------------------------------------------
 # Base scraper
 # ---------------------------------------------------------------------------
@@ -124,17 +182,18 @@ class FlowerShopBaseScraper(BaseScraper):
     def __init__(self, dispensary_id: str):
         super().__init__(dispensary_id=dispensary_id)
 
+    def _menu_url(self, kind: str) -> str:
+        """The store's menu page for one iHeartJane kind"""
+        return f"{self.BASE_URL}/menu/{self.location_slug}/{kind}"
+
     async def scrape_products(self) -> List[ScrapedProduct]:
         """
-        Scrape all products by iterating over each iHeartJane kind/category.
+        Scrape every iHeartJane kind/category on the store's menu.
 
-        All category pages are navigated within a single Playwright page so that
-        the browser session (cookies, device fingerprint) is preserved across
-        requests — this ensures the dmerch.iheartjane.com/v2/multi API returns
-        the full product list (83–119 per category) rather than the reduced
-        first-page count that a cold browser session returns.
+        Raises:
+            RuntimeError: If part of a category would not load
         """
-        all_products: List[ScrapedProduct] = []
+        products: List[ScrapedProduct] = []
 
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
@@ -147,73 +206,76 @@ class FlowerShopBaseScraper(BaseScraper):
                     )
                 )
                 page = await context.new_page()
-
-                # Shared dict: current_kind → list of raw product dicts captured
-                captured: dict = {}
-                current_kind: list = [None]  # mutable cell for closure
-
-                async def handle_response(response):
-                    if "dmerch.iheartjane.com/v2/multi" not in response.url:
-                        return
-                    try:
-                        data = await response.json()
-                        for pl in data.get("placements", []):
-                            # Only capture the per-category table — skip featured/top rows
-                            if (
-                                pl.get("placement") == "menu_inline_table"
-                                and pl.get("products")
-                                and current_kind[0]
-                            ):
-                                kind = current_kind[0]
-                                captured.setdefault(kind, []).extend(pl["products"])
-                    except Exception as exc:
-                        logger.debug(
-                            f"[{self.location_name}] Could not parse multi response: {exc}"
-                        )
-
-                page.on("response", handle_response)
-
                 for kind in _KINDS:
-                    current_kind[0] = kind
-                    url = f"{self.BASE_URL}/{self.location_slug}/menu/{kind}"
-                    try:
-                        await page.goto(url, wait_until="domcontentloaded", timeout=25000)
-                    except Exception:
-                        pass  # Timeout is fine — we just need the API response
-
-                    await page.wait_for_timeout(5000)
-
-                    kind_raw = captured.get(kind, [])
                     kind_products: List[ScrapedProduct] = []
-                    for raw_item in kind_raw:
+                    for attributes in await self._fetch_kind(page, kind):
                         try:
-                            parsed = self._parse_product(raw_item, kind)
-                            kind_products.extend(parsed)
+                            kind_products.extend(self._parse_product(attributes, kind))
                         except Exception as exc:
                             logger.warning(
                                 f"[{self.location_name}] Failed to parse product: {exc}",
                                 exc_info=True,
                             )
-                            continue
-
-                    all_products.extend(kind_products)
+                    products.extend(kind_products)
                     logger.info(
                         f"[{self.location_name}] {kind}: {len(kind_products)} products"
                     )
-
-                await page.close()
-
             finally:
                 await browser.close()
 
-        logger.info(
-            f"[{self.location_name}] Total scraped: {len(all_products)} products"
-        )
-        return all_products
+        logger.info(f"[{self.location_name}] Total scraped: {len(products)} products")
+        return products
 
-    def _parse_product(self, raw_item: dict, kind: str) -> List[ScrapedProduct]:
+    async def _fetch_kind(self, page: Any, kind: str) -> List[Dict[str, Any]]:
         """
-        Parse all weight/price variants of a single product from dmerch search_attributes.
+        Load one category page and collect the attributes of all its products.
+
+        Raises:
+            RuntimeError: If some products never arrive. Carrying on without them
+                would mark them as sold out.
+        """
+        url = self._menu_url(kind)
+        problem = ""
+        for attempt in range(1, _PAGE_ATTEMPTS + 1):
+            loaded: Dict[str, Dict[str, Any]] = {}
+
+            async def handle_response(response: Any) -> None:
+                if "dmerch.iheartjane.com/v2/smartpage" not in response.url:
+                    return
+                try:
+                    for item in (await response.json()).get("products") or []:
+                        loaded[str(item["object_id"])] = item["search_attributes"]
+                except Exception as exc:
+                    logger.warning(f"[{self.location_name}] Unreadable response: {exc}")
+
+            page.on("response", handle_response)
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+                await page.wait_for_function(
+                    f"() => ({_MENU_DATA_SCRIPT})() !== null", timeout=15_000
+                )
+                menu = json.loads(await page.evaluate(_MENU_DATA_SCRIPT))
+                for item in menu["products"]:
+                    loaded[str(item["objectId"])] = item["attributes"]
+                wanted = set(loaded) | {
+                    str(item["objectId"]) for item in menu.get("cachedProducts") or []
+                }
+                for _ in range(_MAX_SCROLLS):
+                    if wanted <= set(loaded):
+                        return list(loaded.values())
+                    await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                    await page.wait_for_timeout(1_000)
+                problem = f"{len(wanted - set(loaded))} of {len(wanted)} products missing"
+            except Exception as exc:
+                problem = str(exc)
+            finally:
+                page.remove_listener("response", handle_response)
+            logger.warning(f"{url}: load {attempt}/{_PAGE_ATTEMPTS} failed: {problem}")
+        raise RuntimeError(f"Could not load {url}: {problem}")
+
+    def _parse_product(self, sa: Dict[str, Any], kind: str) -> List[ScrapedProduct]:
+        """
+        Parse all weight/price variants of a single product from its iHeartJane attributes.
 
         iHeartJane products can be sold at multiple weights (e.g. 1g, 3.5g, 7g) each
         with a distinct price. The original implementation only captured the first
@@ -221,23 +283,16 @@ class FlowerShopBaseScraper(BaseScraper):
         ScrapedProduct per weight option so the full price ladder is recorded.
 
         Args:
-            raw_item: One element from the placements[*].products list.
+            sa: The product's attributes.
             kind: The iHeartJane kind string for this category batch.
 
         Returns:
             List of ScrapedProducts (empty if data is incomplete or price is missing).
         """
-        sa = raw_item.get("search_attributes", {})
-
-        name = (sa.get("name") or "").strip()
-        if not name:
+        raw_name = (sa.get("name") or "").strip()
+        if not raw_name:
             return []
-        # Strip bracketed weight/quantity suffixes (e.g. "[5g]", "[10 count]")
-        # that iHeartJane appends — these hurt fuzzy matching against canonical names.
-        name = re.sub(
-            r'\s*\[\d+\.?\d*\s*(?:g|mg|ml|oz|count)\]\s*',
-            ' ', name, flags=re.IGNORECASE
-        ).strip()
+        name = _clean_name(raw_name, sa.get("brand_subtype") or "", kind)
 
         # Filter out promotional/non-product items from iHeartJane
         if name.lower() in _PROMO_KEYWORDS:
@@ -259,13 +314,7 @@ class FlowerShopBaseScraper(BaseScraper):
             except (ValueError, TypeError):
                 pass
 
-        # Build product URL
-        url_slug = sa.get("url_slug") or sa.get("searchable_slug") or ""
-        product_url: Optional[str] = None
-        if url_slug:
-            product_url = (
-                f"{self.BASE_URL}/{self.location_slug}/products/{url_slug}"
-            )
+        product_url = self._menu_url(kind)
 
         # Iterate all available weight options — each yields a separate price point.
         available_weights = sa.get("available_weights") or []
@@ -274,11 +323,18 @@ class FlowerShopBaseScraper(BaseScraper):
         for weight_label in available_weights:
             weight_str = _WEIGHT_MAP.get(weight_label, weight_label) if weight_label else None
 
+            # 5g packs are filed under "eighth ounce", with their real size beside it
+            pack_size = str(sa.get("amount") or "").strip().lower()
+            if len(available_weights) == 1 and re.fullmatch(r"[\d.]+g", pack_size):
+                weight_str = pack_size
+
             # Prefer weight-specific price field, fall back to bucket_price
             price: float = 0.0
             if weight_label and weight_label in _WEIGHT_PRICE_FIELDS:
                 field_name = _WEIGHT_PRICE_FIELDS[weight_label]
-                price_raw = sa.get(field_name)
+                # The site shows the sale price where there is one
+                sale = sa.get(f"special_{field_name}") or {}
+                price_raw = sale.get("discount_price") or sa.get(field_name)
                 if price_raw is not None:
                     try:
                         price = float(price_raw)
@@ -309,33 +365,23 @@ class FlowerShopBaseScraper(BaseScraper):
                 raw_data=sa,
             ))
 
-        # Fall back to bucket_price with no weight if available_weights is empty
+        # Products sold by the piece list no weights
         if not products:
-            bucket = sa.get("bucket_price")
-            if bucket is not None:
-                try:
-                    price = float(bucket)
-                    if price > 0:
-                        # Default to "each" for edibles/tinctures/topicals (unit-dosed products)
-                        fallback_weight = (
-                            "each"
-                            if category in ("edible", "tincture", "topical")
-                            else None
-                        )
-                        products.append(ScrapedProduct(
-                            name=name,
-                            brand=brand,
-                            category=category,
-                            thc_percentage=thc_pct,
-                            thc_content=thc_content,
-                            price=price,
-                            in_stock=True,
-                            weight=fallback_weight,
-                            url=product_url,
-                            raw_data=sa,
-                        ))
-                except (ValueError, TypeError):
-                    pass
+            sale = sa.get("special_price_each") or {}
+            price = float(sale.get("discount_price") or sa.get("bucket_price") or 0)
+            if price > 0:
+                products.append(ScrapedProduct(
+                    name=name,
+                    brand=brand,
+                    category=category,
+                    thc_percentage=thc_pct,
+                    thc_content=thc_content,
+                    price=price,
+                    in_stock=True,
+                    weight=_piece_strength(name) if category == "edible" else "each",
+                    url=product_url,
+                    raw_data=sa,
+                ))
 
         return products
 

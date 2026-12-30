@@ -20,6 +20,8 @@ function SearchPageContent() {
   const [state, setState] = useState<'initial' | 'loading' | 'success' | 'error'>('initial')
   const [retry, setRetry] = useState(0)
   const [total, setTotal] = useState(0)
+  // Rows the server has sent, which can include repeats that are not shown
+  const [received, setReceived] = useState(0)
   const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
   const latest = useRef('')
   const [showFilters, setShowFilters] = useState(false)
@@ -34,19 +36,24 @@ function SearchPageContent() {
     setState('loading'); setResults([])
     const params = Object.fromEntries(searchParams(query, filters))
     api.products.search(params).then(response => {
-      if (current) { setResults(response.data); setTotal(Number(response.headers?.['x-total-count']) || response.data.length); setState('success') }
+      if (current) { setResults(response.data); setReceived(response.data.length); setTotal(Number(response.headers?.['x-total-count']) || response.data.length); setState('success') }
     }).catch(() => { if (current) setState('error') })
     return () => { current = false }
   }, [url, query, filters, ready, invalidRange, retry])
 
   const showMore = () => {
     setMore('loading')
-    api.products.search({ ...Object.fromEntries(searchParams(query, filters)), offset: results.length }).then(response => {
+    api.products.search({ ...Object.fromEntries(searchParams(query, filters)), offset: received }).then(response => {
       if (latest.current !== url) return
       // A scrape between two pages can move a product from one to the other
       const shown = new Set(results.map(product => product.id))
-      setResults([...results, ...response.data.filter((product: SearchProduct) => !shown.has(product.id))])
-      setTotal(response.data.length ? Number(response.headers?.['x-total-count']) || total : results.length)
+      const next = [...results, ...response.data.filter((product: SearchProduct) => !shown.has(product.id))]
+      const nextReceived = received + response.data.length
+      const nextTotal = Number(response.headers?.['x-total-count']) || total
+      const finished = !response.data.length || nextReceived >= nextTotal
+      setResults(next)
+      setReceived(nextReceived)
+      setTotal(finished ? next.length : nextTotal)
       setMore('idle')
     }).catch(() => { if (latest.current === url) setMore('error') })
   }

@@ -241,6 +241,23 @@ test('shows more results until all are listed', async ({ page }) => {
   await expect(page.getByTestId('product-card')).toHaveCount(60)
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
 })
+test('showing more ends when a product is added in the meantime', async ({ page }) => {
+  const many = Array.from({ length: 120 }, (_, index) => ({ ...results[0], id: `p${index}`, name: `Strain ${index}` }))
+  const offsets: number[] = []
+  await page.route('**/api/products/search?**', route => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset') ?? 0)
+    offsets.push(offset)
+    const menu = offset ? [{ ...results[0], id: 'new', name: 'New strain' }, ...many] : many
+    return route.fulfill({ json: menu.slice(offset, offset + 50), headers: { 'X-Total-Count': String(menu.length), 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Total-Count' } })
+  })
+  await page.goto('/products/search?product_type=flower')
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.getByText('121 products found · Showing 99')).toBeVisible()
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.getByText('120 products found', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
+  expect(offsets.filter(Boolean)).toEqual([50, 100])
+})
 test('example searches start a search', async ({ page }) => {
   await page.goto('/products/search')
   await page.getByRole('navigation', { name: 'Example searches' }).getByRole('link', { name: 'gummies' }).click()

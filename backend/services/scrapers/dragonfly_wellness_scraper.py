@@ -46,6 +46,7 @@ class DragonFlyWellnessSLCScraper(BeehiveFarmacyBaseScraper):
     """
 
     store_url = "https://dutchie.com/stores/dragonfly-wellness"
+    piece_strength = None  # Its names give mg per package
 
     def __init__(self, dispensary_id: str = "dragonfly-slc"):
         super().__init__(dispensary_id=dispensary_id)

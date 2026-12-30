@@ -67,6 +67,11 @@ class BaseScraper(ABC):
     Subclasses must implement scrape_products() and scrape_promotions().
     """
 
+    # Where the menu gives the mg of an edible per piece: in the "weight" field, or
+    # only in the "name" while a weight, if any, is for the package. None if neither.
+    # Listings are converted to mg per package before they are saved.
+    piece_strength: Optional[str] = None
+
     def __init__(
         self,
         dispensary_id: str,

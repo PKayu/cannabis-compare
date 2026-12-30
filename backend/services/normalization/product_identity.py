@@ -173,6 +173,27 @@ def same_form(name_a: str, name_b: str) -> bool:
     return a.forms == b.forms and a.count == b.count
 
 
+def piece_count(name: str) -> Optional[int]:
+    """Number of pieces a product name states ("10pk", "20 Count"), if any."""
+    return _identify(name or "", "").count
+
+
+def same_edible(name_a: str, name_b: str, brand: str) -> bool:
+    """
+    Whether two names of one brand describe the same edible, strength aside.
+
+    Stricter than compare_identity: the extract ("live rosin") and pack size must
+    be stated by both or neither, and so must the form if nothing else is stated.
+    """
+    a, b = _identify(name_a or "", brand), _identify(name_b or "", brand)
+    return (
+        compare_identity(name_a, brand, name_b, brand) == SAME
+        and a.count == b.count
+        and a.forms[0] == b.forms[0]
+        and (bool(a.words) or a.forms == b.forms)
+    )
+
+
 def compare_identity(name_a: str, brand_a: str, name_b: str, brand_b: str) -> str:
     """
     Compare what two product names say about which product they are.

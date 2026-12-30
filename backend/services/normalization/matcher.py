@@ -17,9 +17,9 @@ import re
 
 from services.normalization.brand_aliases import BRAND_ALIASES
 from services.normalization.product_identity import (
-    CONFLICT, SAME, compare_identity, same_form
+    CONFLICT, SAME, compare_identity, same_edible, same_form
 )
-from services.normalization.weight_parser import SOLD_BY_WEIGHT
+from services.normalization.weight_parser import SOLD_BY_STRENGTH, SOLD_BY_WEIGHT, same_strength
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,9 @@ class ProductMatcher:
     NAME_WEIGHT = 0.60
     BRAND_WEIGHT = 0.20
     WEIGHT_WEIGHT = 0.20
+
+    # An edible identified by brand, flavor, pack size and strength
+    SAME_EDIBLE_CONFIDENCE = 0.95
 
     # Relative tolerance for weight-in-grams equality (2% covers oz↔g rounding)
     WEIGHT_REL_TOL = 0.02
@@ -140,6 +143,14 @@ class ProductMatcher:
             elif identity != SAME:
                 confidence = min(confidence, cls.AUTO_MERGE_THRESHOLD - 0.01)
 
+        # Stores word the same edible too differently for a high score, but
+        # brand, flavor, pack size and strength together identify it
+        if (product_type or "").lower() in SOLD_BY_STRENGTH and cls.is_same_edible(
+            normalized_scraped_brand, scraped_name, scraped_weight_g,
+            normalized_master_brand, master_name, candidate_weight_set
+        ):
+            confidence = max(confidence, cls.SAME_EDIBLE_CONFIDENCE)
+
         # Determine match type based on thresholds
         if confidence >= cls.AUTO_MERGE_THRESHOLD:
             match_type = "auto_merge"
@@ -156,6 +167,36 @@ class ProductMatcher:
         )
 
         return confidence, match_type
+
+    @staticmethod
+    def is_same_edible(
+        brand_a: str,
+        name_a: str,
+        strength_a: Optional[float],
+        brand_b: str,
+        name_b: str,
+        strengths_b: Optional[Set[float]]
+    ) -> bool:
+        """
+        Whether two edibles agree on brand, flavor, pack size and package strength.
+
+        Args:
+            brand_a: Normalized brand of the first product
+            name_a: Name of the first product
+            strength_a: Cannabinoid content of its package in grams
+            brand_b: Normalized brand of the second product
+            name_b: Name of the second product
+            strengths_b: Cannabinoid contents its packages come in
+
+        Returns:
+            True if they are the same product. False when a part is unknown.
+        """
+        return (
+            brand_a == brand_b
+            and brand_a not in ("", "unknown")
+            and any(same_strength(strength_a, s) for s in strengths_b or ())
+            and same_edible(name_a, name_b, brand_a)
+        )
 
     @classmethod
     def find_best_match(

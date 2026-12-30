@@ -192,6 +192,7 @@ class BeehiveFarmacyBaseScraper(BaseScraper):
     """
 
     store_url: str = ""  # Overridden by each location subclass
+    piece_strength = "name"
 
     # The first page often fails to load its menu on GitHub's servers
     MAX_PAGE_LOADS: int = 3

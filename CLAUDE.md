@@ -63,7 +63,9 @@ Utah Cannabis Aggregator — price comparison for Utah Medical Cannabis patients
 
 `product_identity.py` caps a high score when the names' distinguishing words (strain, form, pack size) disagree, because names from one store share most of their wording. Hardware only matches an identical name and brand.
 
-Flower, vapes and concentrates of another weight match as another size of the same parent, if the form is the same too; the size is taken out of the name and wins over the store's weight field (`split_package_size`). Edibles, tinctures and topicals do not: some stores give their mg per piece, others per package.
+Flower, vapes and concentrates of another weight match as another size of the same parent, if the form is the same too; the size is taken out of the name and wins over the store's weight field (`split_package_size`). Topicals do not.
+
+Edibles and tinctures are saved with the mg of the whole package. Stores that list mg per piece declare it as `piece_strength` on the scraper, and `package_strength` multiplies it by the pack size in the name; it is left as listed if the name has none. The same brand, flavor and pack size within 12% of the strength is the same product (`is_same_edible`); another strength is another product.
 
 On flag resolution: `flag.original_url` flows through `ScraperFlagProcessor` → `Price.product_url`.
 
@@ -97,6 +99,7 @@ from services.scrapers.new_dispensary_scraper import NewDispennaryScraper  # noq
 - Use `.is_(None)` / `.is_(True)` / `.is_(False)` in SQLAlchemy filters — never `== None`
 - Guard against `None` brand names before `.ilike()` calls
 - Always populate `weight` AND `url` fields on `ScrapedProduct`
+- Set `piece_strength` if the store lists the mg of an edible per piece (see `BaseScraper`); wrong or missing, its edibles get pages of their own
 - A successful run marks listings it did not see out of stock, unless it saved under half of what the previous run did. `Price.last_updated` is when a listing was last seen, not when its price changed (`price_change_date`)
 - Never rollback inside the product processing loop — use `continue`
 - Admin-triggered runs: fire-and-forget via `asyncio.create_task()`, returns `{"status":"started"}`, frontend polls every 5s

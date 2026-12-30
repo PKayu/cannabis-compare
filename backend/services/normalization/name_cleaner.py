@@ -44,6 +44,10 @@ _CLEANING_RULES: list[tuple[str, str]] = [
     # This appears as a standalone lowercase "m" between words in Dutchie product names
     (r'\s+\bm\b\s+', ' '),
 
+    # Dragonfly names the town of its Price, UT store in products: "BLUE DREAM Price"
+    (r'\s*\(Price\)', ''),
+    (r'\s+Price\b\s*\**(?=\s*(?:SAMPLE)?\s*$)', ''),
+
     # HTML entities
     # (handled via html.unescape below, but catch common ones first)
     (r'&amp;', '&'),

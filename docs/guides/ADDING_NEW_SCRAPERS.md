@@ -950,24 +950,14 @@ python scripts/discover_dispensary.py \
 # (WholesomeCoScraper class)
 ```
 
-### Example 2: Curaleaf (Multi-Category)
+### Example 2: Curaleaf (SweedPOS — API Network Interception)
 
-```bash
-# Discovery
-python scripts/discover_dispensary.py \
-    --url https://ut.curaleaf.com/stores/curaleaf-ut-lehi \
-    --name "Curaleaf Lehi" \
-    --age-gate "button:has-text('over 18')"
+- **Platform**: SweedPOS storefront, the same at every store (`ut.curaleaf.com/shop/utah/<store>`)
+- **Age gate**: two checkboxes, then a button; it sets cookies the menu needs
+- **Data**: each category page (`/menu/flower-1854?page=1`, 24 products a page) triggers a `GetProductList` response, which the scraper waits for and parses
+- **Watch out**: names are often only a flavor, so form and pack size are added to them; `unitSize` is sometimes wrong, so the variant's label decides the weight
 
-# Field map showed:
-# - Multiple category pages: /products/flower, /products/vaporizers, etc.
-# - Product format: Concatenated text (name + brand + price)
-# - Need to parse text in order: price → THC → category → brand → name
-
-# Scraper implementation:
-# See: backend/services/scrapers/curaleaf_scraper.py
-# (CuraleafScraper class with CATEGORIES list)
-```
+See `CuraleafBaseScraper` in `backend/services/scrapers/curaleaf_scraper.py`.
 
 ### Example 3: Beehive Farmacy (Dutchie — API Network Interception)
 

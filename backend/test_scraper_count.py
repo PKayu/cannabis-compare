@@ -5,7 +5,7 @@ Run with: python test_scraper_count.py
 """
 import asyncio
 import logging
-from services.scrapers.curaleaf_scraper import CuraleafScraper
+from services.scrapers.curaleaf_scraper import CuraleafLehiScraper
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -15,8 +15,7 @@ async def test_scraper():
     """Test the Curaleaf scraper and count products"""
 
     # Test Lehi location
-    scraper = CuraleafScraper(dispensary_id="curaleaf-lehi", location="lehi")
-    scraper.headless = True  # Run headless for speed
+    scraper = CuraleafLehiScraper()
 
     logger.info("Starting Curaleaf Lehi scraper test...")
     products = await scraper.scrape_products()

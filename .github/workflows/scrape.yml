@@ -43,10 +43,8 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
           REQUESTED: ${{ inputs.scrapers }}
-          # Returned no products on 2026-12-29. Remove an ID once its scraper is repaired.
-          SKIP_SCRAPERS: >-
-            curaleaf-lehi,curaleaf-provo,curaleaf-springville,curaleaf-payson,curaleaf-park-city,
-            flower-shop-logan,flower-shop-ogden
+          # Comma-separated scraper IDs to leave out, for stores whose scraper is broken
+          SKIP_SCRAPERS: ''
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::Add the SUPABASE_DB_URL repository secret first"

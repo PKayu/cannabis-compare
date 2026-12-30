@@ -101,6 +101,7 @@ from services.scrapers.new_dispensary_scraper import NewDispennaryScraper  # noq
 - Never rollback inside the product processing loop — use `continue`
 - Admin-triggered runs: fire-and-forget via `asyncio.create_task()`, returns `{"status":"started"}`, frontend polls every 5s
 - Multi-location dispensaries: each physical location needs a **unique `dispensary_name`** — `_get_or_create_dispensary()` matches by name only, so two scrapers sharing the same `dispensary_name` write to the same DB record and mix pricing across locations
+- Dragonfly SLC lists flower prices per gram at each size, not per package; its scraper multiplies them out
 - Guard `thc_percentage` against values >100: some platforms (Dutchie) mislabel mg totals as `unit="PERCENTAGE"`. Use `if is_pct and v <= 100` before setting `thc_pct`. Note: `scorer.py` uses `scraped.thc_percentage or parent.thc_percentage` — if a corrupted parent value exists, None from the scraper will still inherit the bad value until the parent is manually corrected.
 - See `docs/guides/ADDING_NEW_SCRAPERS.md` for the LLM-assisted discovery workflow (manually verify CSS selectors!)
 
@@ -317,7 +318,7 @@ rmdir /s /q frontend\.next
 | `auth.py` | `/api/auth` | register, login, refresh, verify |
 | `users.py` | `/api/users` | get/update profile (`PATCH /api/users/me`) |
 | `products.py` | `/api/products` | list, get, prices (with `product_url`), history |
-| `search.py` | `/api/products/search` | fuzzy search with filters, autocomplete, `price-gaps` for the homepage |
+| `search.py` | `/api/products/search` | fuzzy search, or browsing by filter alone; `filter-options`, autocomplete, `price-gaps` for the homepage |
 | `reviews.py` | `/api/reviews` | CRUD, upvote, by-product |
 | `watchlist.py` | `/api/watchlist` | add, remove, list, check |
 | `dispensaries.py` | `/api/dispensaries` | list, get, inventory |

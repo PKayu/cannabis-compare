@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Image from 'next/image'
 import { api } from '@/lib/api'
@@ -9,7 +9,7 @@ import FilterPanel from '@/components/FilterPanel'
 import ResultsTable from '@/components/ResultsTable'
 import JourneyState from '@/components/bloom/JourneyState'
 import SearchSuggestions from '@/components/bloom/SearchSuggestions'
-import { activeFilterCount, DEFAULT_FILTERS, filterError, readSearch, searchParams, type SearchFilters } from '@/lib/search-state'
+import { activeFilterCount, canSearch, DEFAULT_FILTERS, filterError, readSearch, searchParams, type SearchFilters } from '@/lib/search-state'
 import type { SearchProduct } from '@/lib/product-contracts'
 
 function SearchPageContent() {
@@ -19,19 +19,37 @@ function SearchPageContent() {
   const [results, setResults] = useState<SearchProduct[]>([])
   const [state, setState] = useState<'initial' | 'loading' | 'success' | 'error'>('initial')
   const [retry, setRetry] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
+  const latest = useRef('')
   const [showFilters, setShowFilters] = useState(false)
   const invalidRange = filterError(filters)
+  const ready = canSearch(query, filters)
+  const allowEmpty = canSearch('', filters)
 
   useEffect(() => {
     let current = true
-    if (query.length < 2 || invalidRange) { setState('initial'); setResults([]); return }
+    latest.current = url; setMore('idle')
+    if (!ready || invalidRange) { setState('initial'); setResults([]); return }
     setState('loading'); setResults([])
     const params = Object.fromEntries(searchParams(query, filters))
     api.products.search(params).then(response => {
-      if (current) { setResults(response.data); setState('success') }
+      if (current) { setResults(response.data); setTotal(Number(response.headers?.['x-total-count']) || response.data.length); setState('success') }
     }).catch(() => { if (current) setState('error') })
     return () => { current = false }
-  }, [query, filters, invalidRange, retry])
+  }, [url, query, filters, ready, invalidRange, retry])
+
+  const showMore = () => {
+    setMore('loading')
+    api.products.search({ ...Object.fromEntries(searchParams(query, filters)), offset: results.length }).then(response => {
+      if (latest.current !== url) return
+      // A scrape between two pages can move a product from one to the other
+      const shown = new Set(results.map(product => product.id))
+      setResults([...results, ...response.data.filter((product: SearchProduct) => !shown.has(product.id))])
+      setTotal(response.data.length ? Number(response.headers?.['x-total-count']) || total : results.length)
+      setMore('idle')
+    }).catch(() => { if (latest.current === url) setMore('error') })
+  }
 
   const navigate = (nextQuery: string, nextFilters: SearchFilters) => {
     const next = searchParams(nextQuery, nextFilters).toString()
@@ -48,7 +66,7 @@ function SearchPageContent() {
         <div className="max-w-2xl">
           <h1 className="bloom-title text-4xl sm:text-5xl">Discover</h1>
           <p className="mb-5 mt-2 text-sm leading-relaxed sm:text-base">Compare package prices across Utah dispensaries.</p>
-          <SearchBar initialQuery={query} onSearch={next => navigate(next, filters)} />
+          <SearchBar initialQuery={query} allowEmpty={allowEmpty} onSearch={next => navigate(next, filters)} />
         </div>
       </div>
     </section>
@@ -59,8 +77,8 @@ function SearchPageContent() {
           <div id="search-filters" className={`${showFilters ? 'mt-4 block' : 'hidden'} lg:mt-0 lg:block`}><FilterPanel filters={filters} onChange={next => navigate(query, next)} /></div>
         </aside>
         <section aria-labelledby="search-results-title" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3"><h2 id="search-results-title" className="bloom-title text-3xl text-bloom-navy sm:text-4xl">{query ? `Results for \"${query}\"` : 'Your discovery starts here'}</h2>{count > 0 && <span className="rounded-full border border-bloom-ink/20 bg-bloom-mustard px-3 py-1 text-sm font-bold text-bloom-ink">{count} active {count === 1 ? 'filter' : 'filters'}</span>}</div>
-          {invalidRange ? <JourneyState title="Check your filters" error><p>{invalidRange}</p><button className="bloom-button-secondary mt-4" onClick={() => navigate(query, { ...DEFAULT_FILTERS })}>Reset filters</button></JourneyState> : query.length < 2 ? <JourneyState title={query ? 'A little more to go on' : 'What are you looking for?'}><p>{query ? 'Enter at least 2 characters to search.' : 'Search a product name or brand, then narrow by format, price, or potency. We will show the available sizes and dispensaries together.'}</p><SearchSuggestions className="mt-5 text-bloom-ink" /></JourneyState> : state === 'loading' ? <JourneyState title="Gathering prices…" busy><p>Checking the latest available listings.</p></JourneyState> : state === 'error' ? <JourneyState title="We couldn’t load your results" error><p>Your search and filters are still here. Try again in a moment.</p><button className="bloom-button mt-5" onClick={() => setRetry(value => value + 1)}>Try again</button></JourneyState> : state === 'success' && results.length === 0 ? <JourneyState title="No matching products"><p>Try a different name or widen your price and potency ranges.</p>{count > 0 && <button className="bloom-button-secondary mt-5" onClick={() => navigate(query, { ...DEFAULT_FILTERS })}>Clear filters</button>}</JourneyState> : state === 'success' ? <><p role="status" className="text-sm text-bloom-ink/85">{results.length} {results.length === 1 ? 'product' : 'products'} found{results.length === 50 ? ' · Showing up to 50 matches. Refine your search to narrow the list.' : ''}</p><p className="mb-5 text-sm text-bloom-ink/85">Photos show the product type, not the exact item.</p><ResultsTable products={results} returnTo={`/products/search?${url}`} /></> : null}
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3"><h2 id="search-results-title" className="bloom-title text-3xl text-bloom-navy sm:text-4xl">{query ? `Results for \"${query}\"` : ready ? 'Everything that fits' : 'Your discovery starts here'}</h2>{count > 0 && <span className="rounded-full border border-bloom-ink/20 bg-bloom-mustard px-3 py-1 text-sm font-bold text-bloom-ink">{count} active {count === 1 ? 'filter' : 'filters'}</span>}</div>
+          {invalidRange ? <JourneyState title="Check your filters" error><p>{invalidRange}</p><button className="bloom-button-secondary mt-4" onClick={() => navigate(query, { ...DEFAULT_FILTERS })}>Reset filters</button></JourneyState> : !ready ? <JourneyState title={query ? 'A little more to go on' : 'What are you looking for?'}><p>{query ? 'Enter at least 2 characters to search.' : 'Search a product name or brand, or pick a product type, dispensary, brand or size in the filters to see everything that fits.'}</p><SearchSuggestions className="mt-5 text-bloom-ink" /></JourneyState> : state === 'loading' ? <JourneyState title="Gathering prices…" busy><p>Checking the latest available listings.</p></JourneyState> : state === 'error' ? <JourneyState title="We couldn’t load your results" error><p>Your search and filters are still here. Try again in a moment.</p><button className="bloom-button mt-5" onClick={() => setRetry(value => value + 1)}>Try again</button></JourneyState> : state === 'success' && results.length === 0 ? <JourneyState title="No matching products"><p>Try a different name or fewer filters.</p>{count > 0 && <button className="bloom-button-secondary mt-5" onClick={() => navigate(query, { ...DEFAULT_FILTERS })}>Clear filters</button>}</JourneyState> : state === 'success' ? <><p role="status" className="text-sm text-bloom-ink/85">{total} {total === 1 ? 'product' : 'products'} found{total > results.length ? ` · Showing ${results.length}` : ''}</p><p className="mb-5 text-sm text-bloom-ink/85">Photos show the product type, not the exact item.</p><ResultsTable products={results} returnTo={`/products/search?${url}`} />{total > results.length && <div className="mt-8 text-center">{more === 'error' && <p role="alert" className="mb-3 text-sm font-bold text-bloom-error">We couldn’t load more. Try again in a moment.</p>}<button type="button" className="bloom-button" disabled={more === 'loading'} onClick={showMore}>{more === 'loading' ? 'Loading…' : 'Show more'}</button></div>}</> : null}
         </section>
       </div>
     </section>

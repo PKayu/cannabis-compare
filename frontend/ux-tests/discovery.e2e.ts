@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { product, groups, results, priceGaps } from './fixtures'
+import { product, groups, results, priceGaps, filterOptions } from './fixtures'
 
 async function mockApi(page: Page) {
   await page.addInitScript(() => localStorage.setItem('age_verified', 'true'))
@@ -8,6 +8,7 @@ async function mockApi(page: Page) {
     let data: unknown = []
     if (path === '/api/products/search') data = results
     else if (path === '/api/products/autocomplete') data = [{ id: 'master', name: 'Blue Dream', brand: 'Example Grower', type: 'flower' }]
+    else if (path === '/api/products/filter-options') data = filterOptions
     else if (path === '/api/products/price-gaps') data = priceGaps
     else if (path.endsWith('/prices')) data = groups
     else if (path.endsWith('/pricing-history')) data = [{ date: '2026-09-22', min: 30, max: 60, avg: 45 }, { date: '2026-09-25', min: 32, max: 60, avg: 46 }]
@@ -211,6 +212,34 @@ test('vape filter uses the stored type, also from older links', async ({ page })
   await page.goto('/products/search?q=blue&product_type=vaporizer')
   expect(new URL((await request).url()).searchParams.get('product_type')).toBe('vape')
   await expect(page.getByRole('combobox', { name: 'Product type', exact: true })).toHaveValue('vape')
+})
+test('browses by dispensary, brand and size without a search, sorted by price per gram', async ({ page }) => {
+  await page.goto('/products/search')
+  await expect(page.getByRole('heading', { name: 'What are you looking for?' })).toBeVisible()
+  await page.getByRole('combobox', { name: 'Dispensary', exact: true }).selectOption('Other Dispensary')
+  await page.getByRole('combobox', { name: 'Brand', exact: true }).selectOption('Second Grower')
+  await page.getByRole('combobox', { name: 'Package size' }).selectOption('28g (1 oz)')
+  await page.getByRole('combobox', { name: 'Sort results' }).selectOption('Price per gram: low to high')
+  const request = page.waitForRequest(request => request.url().includes('/api/products/search?'))
+  await page.getByRole('button', { name: 'Apply filters' }).click()
+  expect(Object.fromEntries(new URL((await request).url()).searchParams)).toEqual({ dispensary_id: 'other', brand: 'Second Grower', size: '28', sort_by: 'price_per_gram' })
+  await expect(page.getByText('3 active filters')).toBeVisible()
+  await expect(page.getByText('$7.14 per gram for 7g')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Dispensary', exact: true })).toHaveValue('other')
+})
+test('shows more results until all are listed', async ({ page }) => {
+  const many = Array.from({ length: 60 }, (_, index) => ({ ...results[0], id: `p${index}`, name: `Strain ${index}` }))
+  await page.route('**/api/products/search?**', route => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset') ?? 0)
+    return route.fulfill({ json: many.slice(offset, offset + 50), headers: { 'X-Total-Count': '60', 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Total-Count' } })
+  })
+  await page.goto('/products/search?product_type=flower')
+  await expect(page.getByText('60 products found · Showing 50')).toBeVisible()
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.getByText('60 products found', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('product-card')).toHaveCount(60)
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
 })
 test('example searches start a search', async ({ page }) => {
   await page.goto('/products/search')

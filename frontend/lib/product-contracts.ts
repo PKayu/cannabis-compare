@@ -10,7 +10,18 @@ export interface SearchProduct {
   max_price: number
   dispensary_count: number
   available_weights?: string[]
+  /** Best rate among the prices shown, only for products sold by weight */
+  price_per_gram?: number | null
+  /** Package size in grams that rate is for */
+  price_per_gram_size?: number | null
   relevance_score: number
+}
+
+/** Choices for the search filters, limited to what is in stock. Sizes are in grams. */
+export interface FilterOptions {
+  dispensaries: { id: string; name: string }[]
+  brands: string[]
+  sizes: number[]
 }
 
 /** The same package listed at different prices right now. */

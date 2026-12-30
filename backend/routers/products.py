@@ -59,7 +59,9 @@ def get_product(
         db.query(Product)
         .filter(
             Product.master_product_id == product.id,
-            Product.is_master == False
+            Product.is_master == False,
+            # Products merged into this one also point to it
+            Product.is_active.is_(True)
         )
         .order_by(Product.weight_grams.asc().nullslast())
         .all()
@@ -343,6 +345,8 @@ def get_pricing_history(
     """
     Get historical pricing for a product over the specified number of days.
 
+    A variant's id gives the history of that size alone, a parent's id of all sizes.
+
     Args:
         product_id: UUID of the product
         days: Number of days of history (1-365, default 30)
@@ -357,16 +361,13 @@ def get_pricing_history(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
 
-    # Resolve to parent
-    parent_id = product.id if product.is_master else (product.master_product_id or product.id)
-
-    # Get all variant IDs for this parent
+    # Get all variant IDs for a parent
     variant_ids = [
         v.id for v in
-        db.query(Product.id).filter(Product.master_product_id == parent_id).all()
-    ]
-    # Include parent ID as fallback
-    price_product_ids = variant_ids if variant_ids else [parent_id]
+        db.query(Product.id).filter(Product.master_product_id == product.id).all()
+    ] if product.is_master else []
+    # A variant, or a parent without any, is priced directly
+    price_product_ids = variant_ids if variant_ids else [product.id]
 
     start_date = datetime.now(timezone.utc) - timedelta(days=days)
 

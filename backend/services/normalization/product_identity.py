@@ -162,6 +162,17 @@ def _unmatched(words: Tuple[str, ...], others: Tuple[str, ...]) -> Tuple[List[st
     return extra, remaining
 
 
+def same_form(name_a: str, name_b: str) -> bool:
+    """
+    Whether two names state exactly the same product form and pack size.
+
+    Stricter than compare_identity, which lets a name that leaves the form out
+    match one that states it.
+    """
+    a, b = _identify(name_a or "", ""), _identify(name_b or "", "")
+    return a.forms == b.forms and a.count == b.count
+
+
 def compare_identity(name_a: str, brand_a: str, name_b: str, brand_b: str) -> str:
     """
     Compare what two product names say about which product they are.

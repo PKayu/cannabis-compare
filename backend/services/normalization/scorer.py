@@ -18,7 +18,9 @@ import logging
 import math
 
 from services.normalization.matcher import ProductMatcher
-from services.normalization.weight_parser import parse_weight, extract_weight_from_name
+from services.normalization.weight_parser import (
+    SOLD_BY_WEIGHT, extract_weight_from_name, parse_weight, split_package_size
+)
 from services.normalization.name_cleaner import clean_product_name, strip_trailing_separators
 from services.scrapers.base_scraper import ScrapedProduct
 
@@ -173,14 +175,17 @@ class ConfidenceScorer:
 
         # Clean name first (remove cart text, junk), then extract weight
         junk_cleaned = clean_product_name(scraped_product.name)
+        name_without_size, raw_weight = junk_cleaned, scraped_product.weight
+        if (scraped_product.category or "").lower() in SOLD_BY_WEIGHT:
+            name_without_size, raw_weight = split_package_size(junk_cleaned, raw_weight)
         clean_name, extracted_weight_label, extracted_weight_g = extract_weight_from_name(
-            junk_cleaned
+            name_without_size
         )
-        name_for_matching = strip_trailing_separators(clean_name or junk_cleaned)
+        name_for_matching = strip_trailing_separators(clean_name or name_without_size)
 
         # Weight in grams for the matching signal: prefer the scraper-provided
         # weight field, fall back to the weight extracted from the name.
-        _, scraper_weight_g = parse_weight(scraped_product.weight)
+        _, scraper_weight_g = parse_weight(raw_weight)
         weight_g_for_matching = (
             scraper_weight_g if scraper_weight_g is not None else extracted_weight_g
         )
@@ -216,7 +221,7 @@ class ConfidenceScorer:
                 f"(confidence: {confidence:.0%})"
             )
             # Use extracted weight if scraper didn't provide one
-            weight_to_use = scraped_product.weight or extracted_weight_label
+            weight_to_use = raw_weight or extracted_weight_label
             variant = find_or_create_variant(
                 db, best_match["id"], weight_to_use, scraped_product
             )
@@ -281,7 +286,7 @@ class ConfidenceScorer:
             db.add(parent)
             db.flush()
 
-            weight_to_use = scraped_product.weight or extracted_weight_label
+            weight_to_use = raw_weight or extracted_weight_label
             variant = find_or_create_variant(db, parent.id, weight_to_use, scraped_product)
 
             # Add to candidates cache for future products in this scraper run.
@@ -386,7 +391,7 @@ class ConfidenceScorer:
 
             # Create variant product (is_master=False, with weight)
             # Use extracted weight if scraper didn't provide one
-            weight_to_use = scraped_product.weight or extracted_weight_label
+            weight_to_use = raw_weight or extracted_weight_label
             variant = find_or_create_variant(
                 db, parent.id, weight_to_use, scraped_product
             )

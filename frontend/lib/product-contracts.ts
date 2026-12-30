@@ -16,6 +16,8 @@ export interface SearchProduct {
 /** The same package listed at different prices right now. */
 export interface PriceGap {
   id: string
+  /** Missing while an older API is still being replaced */
+  variant_id?: string
   name: string
   brand: string | null
   type: string
@@ -79,6 +81,15 @@ export interface PriceHistoryPoint { date: string; min: number; max: number; avg
 export const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value)
 export const potency = (value: number | null | undefined) => value == null ? 'Not reported' : `${value}%`
 export const offerPrice = (offer: ProductOffer) => offer.deal_price ?? offer.msrp
+
+const inStock = (group: WeightGroup) => group.prices.some(offer => offer.in_stock)
+
+/** The size to open with: the one asked for, else the smallest that can be bought now. */
+export const startingGroup = (groups: WeightGroup[], variantId: string): WeightGroup | undefined =>
+  groups.find(group => group.variant_id === variantId) ?? groups.find(inStock) ?? groups[0]
+
+/** Listed, but sold out everywhere. A size without any price is unknown instead. */
+export const soldOut = (group: WeightGroup) => group.prices.length > 0 && !inStock(group)
 
 /** Preserve package boundaries, including unknown sizes and variants without prices. */
 export function comparisonGroups(product: ProductDetail, groups: WeightGroup[]): WeightGroup[] {

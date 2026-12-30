@@ -247,9 +247,10 @@ def test_scorer_handles_name_without_weight(db, test_brand):
     assert variant.weight_grams is None
 
 
-def test_scorer_prioritizes_scraper_weight_over_extracted(db, test_brand):
+def test_scorer_prefers_size_in_name_over_scraper_weight(db, test_brand):
     """
-    Test that if scraper provides weight, it takes priority over extracted weight.
+    Where a store contradicts itself, the size in the name is the right one:
+    Dragonfly lists "Betty Flower 28g TIGER BOMB" with a weight of 3.5g.
     """
     scraped = ScrapedProduct(
         name="OG Kush 3.5g",  # Weight in name
@@ -278,9 +279,8 @@ def test_scorer_prioritizes_scraper_weight_over_extracted(db, test_brand):
     assert parent.name == "OG Kush"
     assert variant.name == "OG Kush"
 
-    # Scraper-provided weight should take priority
-    assert variant.weight == "7g", "Should use scraper weight, not extracted"
-    assert variant.weight_grams == 7.0
+    assert variant.weight == "3.5g"
+    assert variant.weight_grams == 3.5
 
 
 @pytest.mark.parametrize("raw,expected", [

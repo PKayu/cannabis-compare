@@ -785,6 +785,8 @@ class BeehiveFarmacyBaseScraper(BaseScraper):
             or item.get("prices")
             or []
         )
+        # Often filled in with the regular price when nothing is on sale
+        sale_prices = item.get("medicalSpecialPrices") or []
 
         if options and isinstance(options, list) and prices_list and isinstance(prices_list, list):
             for i, option in enumerate(options):
@@ -804,6 +806,9 @@ class BeehiveFarmacyBaseScraper(BaseScraper):
                                 pass
                 if price is None:
                     continue
+                sale_price = sale_prices[i] if i < len(sale_prices) else None
+                if isinstance(sale_price, (int, float)) and 0 < sale_price < price:
+                    price = float(sale_price)
                 products.append(ScrapedProduct(
                     name=name, brand=brand, category=category, price=price,
                     weight=str(option).strip() if option else None,

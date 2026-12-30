@@ -250,10 +250,18 @@ class FlowerShopBaseScraper(BaseScraper):
 
             page.on("response", handle_response)
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
-                await page.wait_for_function(
-                    f"() => ({_MENU_DATA_SCRIPT})() !== null", timeout=15_000
+                document = await page.goto(
+                    url, wait_until="domcontentloaded", timeout=30_000
                 )
+                try:
+                    await page.wait_for_function(
+                        f"() => ({_MENU_DATA_SCRIPT})() !== null", timeout=15_000
+                    )
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"no menu data (HTTP {document.status if document else '?'}, "
+                        f"page title {await page.title()!r})"
+                    ) from exc
                 menu = json.loads(await page.evaluate(_MENU_DATA_SCRIPT))
                 for item in menu["products"]:
                     loaded[str(item["objectId"])] = item["attributes"]

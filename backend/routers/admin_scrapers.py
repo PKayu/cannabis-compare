@@ -1,31 +1,44 @@
 """
-Admin routes for scraper monitoring, scheduling, and run history.
+Admin routes for scraper monitoring and run history.
 
 Provides endpoints for:
 - Viewing scraper run history with filtering
 - Health metrics per scraper (success rates, durations)
-- Scheduler status and control (pause, resume, trigger)
-- Data quality and dispensary freshness metrics
+- Starting a run on a server that has browsers
+- Data quality metrics
 """
 import asyncio
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query  # noqa: F401
-from sqlalchemy.orm import Session
-from sqlalchemy import func, desc, case
+from sqlalchemy.orm import Session, aliased
+from sqlalchemy import func, desc
 from typing import Optional, List
 from datetime import datetime, timedelta
 from pydantic import BaseModel
 
-from database import get_db, SessionLocal
-from models import ScraperRun, Product, Price, Brand, Dispensary
+from database import get_db
+from models import ScraperRun, Product, Price, Brand
 from services.scrapers.registry import ScraperRegistry
 from routers.auth import verify_admin
-from routers.scrapers import require_scraper_runs
+from config import settings
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/admin/scrapers", tags=["admin-scrapers"], dependencies=[Depends(verify_admin)])
+
+
+# Scrapes run every 6 hours, so this allows for one missed and one slow scrape
+LATE_AFTER = timedelta(hours=13)
+
+
+def require_scraper_runs() -> None:
+    """Dependency that refuses to scrape on servers without browsers."""
+    if not settings.scraper_runs_enabled:
+        raise HTTPException(
+            status_code=409,
+            detail="This server does not run scrapers. Start the 'Scrape dispensary prices' workflow on GitHub Actions instead.",
+        )
 
 
 # === Pydantic Response Models ===
@@ -50,41 +63,28 @@ class ScraperRunResponse(BaseModel):
 class ScraperHealthResponse(BaseModel):
     scraper_id: str
     scraper_name: str
-    enabled: bool
+    scheduled: bool
+    state: str  # "healthy", "failed", "late" (missed two scrapes) or "off"
     total_runs_7d: int
-    successful_runs_7d: int
     failed_runs_7d: int
-    success_rate_7d: float
     avg_duration_seconds: Optional[float] = None
+    avg_products_7d: Optional[int] = None
     last_run_at: Optional[str] = None
-    last_run_status: Optional[str] = None
-    total_products_last_run: int = 0
-
-
-class SchedulerStatusResponse(BaseModel):
-    is_running: bool
-    job_count: int
-    jobs: list
+    last_success_at: Optional[str] = None
+    last_products_found: Optional[int] = None
+    recent_statuses: List[str]  # newest first
 
 
 class QualityMetricsResponse(BaseModel):
-    total_master_products: int
+    thc_product_count: int
     missing_thc_count: int
     missing_thc_pct: float
-    missing_cbd_count: int
-    missing_cbd_pct: float
-    missing_brand_count: int
-    missing_brand_pct: float
-    low_confidence_count: int
-    category_distribution: dict
+    unknown_brand_count: int
 
 
-class DispensaryFreshnessResponse(BaseModel):
-    dispensary_id: str
-    dispensary_name: str
-    last_successful_scrape: Optional[str] = None
-    hours_since_last_scrape: Optional[float] = None
-    status: str  # "fresh", "stale", "critical", "never"
+def utc_iso(value: Optional[datetime]) -> Optional[str]:
+    """Format a stored UTC time so browsers convert it to the local time zone."""
+    return f"{value.isoformat()}Z" if value else None
 
 
 # === Run History ===
@@ -113,8 +113,8 @@ async def get_scraper_runs(
             scraper_id=r.scraper_id,
             scraper_name=r.scraper_name,
             dispensary_id=r.dispensary_id,
-            started_at=r.started_at.isoformat() if r.started_at else None,
-            completed_at=r.completed_at.isoformat() if r.completed_at else None,
+            started_at=utc_iso(r.started_at),
+            completed_at=utc_iso(r.completed_at),
             duration_seconds=r.duration_seconds,
             status=r.status,
             products_found=r.products_found or 0,
@@ -132,62 +132,52 @@ async def get_scraper_runs(
 
 @router.get("/health", response_model=List[ScraperHealthResponse])
 async def get_scraper_health(db: Session = Depends(get_db)):
-    """Get 7-day health metrics for all registered scrapers."""
-    seven_days_ago = datetime.utcnow() - timedelta(days=7)
-    all_scrapers = ScraperRegistry.get_all()
+    """Get the state and 7-day metrics of every registered scraper, scheduled ones first."""
+    now = datetime.utcnow()
     results = []
 
-    for sid, config in all_scrapers.items():
-        # Wrap DB queries so a missing/empty table (e.g. fresh SQLite after a DB
-        # clear) returns zero metrics rather than crashing with HTTP 500.
-        try:
-            runs = db.query(ScraperRun).filter(
-                ScraperRun.scraper_id == sid,
-                ScraperRun.started_at >= seven_days_ago
-            ).all()
-            last_run = db.query(ScraperRun).filter(
-                ScraperRun.scraper_id == sid
-            ).order_by(desc(ScraperRun.started_at)).first()
-        except Exception:
-            runs = []
-            last_run = None
+    for sid, config in ScraperRegistry.get_all().items():
+        runs = (
+            db.query(ScraperRun)
+            .filter(ScraperRun.scraper_id == sid)
+            .order_by(desc(ScraperRun.started_at))
+        )
+        recent = runs.limit(5).all()
+        week = runs.filter(ScraperRun.started_at >= now - timedelta(days=7)).all()
+        good = [r for r in week if r.status == "success"]
+        durations = [r.duration_seconds for r in week if r.duration_seconds is not None]
+        last_success = runs.filter(ScraperRun.status == "success").first()
 
-        total = len(runs)
-        successful = sum(1 for r in runs if r.status == "success")
-        failed = sum(1 for r in runs if r.status == "error")
-        durations = [r.duration_seconds for r in runs if r.duration_seconds is not None]
+        scheduled = config.enabled and config.scheduled
+        finished = [r.status for r in recent if r.status != "running"]
+        if not scheduled:
+            state = "off"
+        elif finished and finished[0] != "success":
+            state = "failed"
+        elif not last_success or now - last_success.started_at > LATE_AFTER:
+            state = "late"
+        else:
+            state = "healthy"
 
         results.append(ScraperHealthResponse(
             scraper_id=sid,
             scraper_name=config.name,
-            enabled=config.enabled,
-            total_runs_7d=total,
-            successful_runs_7d=successful,
-            failed_runs_7d=failed,
-            success_rate_7d=round(successful / total * 100, 1) if total > 0 else 0.0,
+            scheduled=scheduled,
+            state=state,
+            total_runs_7d=len(week),
+            failed_runs_7d=sum(1 for r in week if r.status == "error"),
             avg_duration_seconds=round(sum(durations) / len(durations), 1) if durations else None,
-            last_run_at=last_run.started_at.isoformat() if last_run else None,
-            last_run_status=last_run.status if last_run else None,
-            total_products_last_run=last_run.products_found if last_run else 0,
+            avg_products_7d=round(sum(r.products_found or 0 for r in good) / len(good)) if good else None,
+            last_run_at=utc_iso(recent[0].started_at) if recent else None,
+            last_success_at=utc_iso(last_success.started_at) if last_success else None,
+            last_products_found=recent[0].products_found if recent else None,
+            recent_statuses=[r.status for r in recent],
         ))
 
-    return results
+    return sorted(results, key=lambda r: not r.scheduled)
 
 
-# === Scheduler Status & Control ===
-
-@router.get("/scheduler/status")
-async def get_scheduler_status():
-    """Get scheduler status and upcoming jobs."""
-    from services.scheduler import get_scheduler
-    scheduler = get_scheduler()
-
-    return SchedulerStatusResponse(
-        is_running=scheduler.is_running,
-        job_count=scheduler.job_count,
-        jobs=scheduler.get_all_jobs()
-    )
-
+# === Manual Runs (only on a server with browsers, such as a local one) ===
 
 async def _run_scraper_in_background(scraper_id: str) -> None:
     """Run a scraper in a separate subprocess (for background execution).
@@ -238,108 +228,35 @@ async def trigger_scraper_run(
     }
 
 
-@router.post("/scheduler/pause/{scraper_id}")
-async def pause_scraper(scraper_id: str):
-    """Pause scheduled runs for a scraper."""
-    from services.scheduler import get_scheduler
-    scheduler = get_scheduler()
-    if scheduler.pause_scraper(scraper_id):
-        return {"status": "paused", "scraper_id": scraper_id}
-    raise HTTPException(status_code=404, detail="Scraper job not found in scheduler")
-
-
-@router.post("/scheduler/resume/{scraper_id}")
-async def resume_scraper(scraper_id: str):
-    """Resume scheduled runs for a scraper."""
-    from services.scheduler import get_scheduler
-    scheduler = get_scheduler()
-    if scheduler.resume_scraper(scraper_id):
-        return {"status": "resumed", "scraper_id": scraper_id}
-    raise HTTPException(status_code=404, detail="Scraper job not found in scheduler")
-
-
 # === Data Quality Metrics ===
 
 @router.get("/quality/metrics", response_model=QualityMetricsResponse)
 async def get_quality_metrics(db: Session = Depends(get_db)):
-    """Get data quality metrics for master products."""
-    total = db.query(Product).filter(Product.is_master.is_(True)).count()
-    if total == 0:
-        return QualityMetricsResponse(
-            total_master_products=0,
-            missing_thc_count=0, missing_thc_pct=0.0,
-            missing_cbd_count=0, missing_cbd_pct=0.0,
-            missing_brand_count=0, missing_brand_pct=0.0,
-            low_confidence_count=0,
-            category_distribution={}
+    """Get what is missing from the products shoppers can buy now."""
+    Variant = aliased(Product)
+    in_stock = (
+        db.query(Product)
+        .filter(
+            Product.is_master.is_(True),
+            Product.is_active.is_(True),
+            db.query(Price.id)
+            .join(Variant, Variant.id == Price.product_id)
+            .filter(Variant.master_product_id == Product.id, Price.in_stock.is_(True))
+            .exists(),
         )
-
-    missing_thc = db.query(Product).filter(
-        Product.is_master == True, Product.thc_percentage == None
-    ).count()
-    missing_cbd = db.query(Product).filter(
-        Product.is_master == True, Product.cbd_percentage == None
-    ).count()
-    missing_brand = db.query(Product).filter(
-        Product.is_master == True, Product.brand_id == None
-    ).count()
-    low_confidence = db.query(Product).filter(
-        Product.is_master == True, Product.normalization_confidence < 0.9
-    ).count()
-
-    # Category distribution
-    categories = db.query(
-        Product.product_type, func.count(Product.id)
-    ).filter(
-        Product.is_master == True
-    ).group_by(Product.product_type).all()
+    )
+    # Only these are sold by THC percentage
+    by_percentage = in_stock.filter(Product.product_type.in_(["flower", "vape", "concentrate"]))
+    total = by_percentage.count()
+    missing_thc = by_percentage.filter(Product.thc_percentage.is_(None)).count()
 
     return QualityMetricsResponse(
-        total_master_products=total,
+        thc_product_count=total,
         missing_thc_count=missing_thc,
-        missing_thc_pct=round(missing_thc / total * 100, 1),
-        missing_cbd_count=missing_cbd,
-        missing_cbd_pct=round(missing_cbd / total * 100, 1),
-        missing_brand_count=missing_brand,
-        missing_brand_pct=round(missing_brand / total * 100, 1),
-        low_confidence_count=low_confidence,
-        category_distribution={cat: count for cat, count in categories}
+        missing_thc_pct=round(missing_thc / total * 100, 1) if total else 0.0,
+        unknown_brand_count=(
+            in_stock.join(Brand, Brand.id == Product.brand_id)
+            .filter(func.lower(Brand.name) == "unknown", Product.product_type != "hardware")
+            .count()
+        ),
     )
-
-
-# === Dispensary Freshness ===
-
-@router.get("/dispensaries/freshness", response_model=List[DispensaryFreshnessResponse])
-async def get_dispensary_freshness(db: Session = Depends(get_db)):
-    """Get last successful scrape time per dispensary."""
-    dispensaries = db.query(Dispensary).all()
-    now = datetime.utcnow()
-    results = []
-
-    for disp in dispensaries:
-        last_success = db.query(ScraperRun).filter(
-            ScraperRun.dispensary_id == disp.id,
-            ScraperRun.status == "success"
-        ).order_by(desc(ScraperRun.started_at)).first()
-
-        if last_success:
-            hours_ago = (now - last_success.started_at).total_seconds() / 3600
-            if hours_ago < 24:
-                status = "fresh"
-            elif hours_ago < 48:
-                status = "stale"
-            else:
-                status = "critical"
-        else:
-            hours_ago = None
-            status = "never"
-
-        results.append(DispensaryFreshnessResponse(
-            dispensary_id=disp.id,
-            dispensary_name=disp.name,
-            last_successful_scrape=last_success.started_at.isoformat() if last_success else None,
-            hours_since_last_scrape=round(hours_ago, 1) if hours_ago is not None else None,
-            status=status,
-        ))
-
-    return results

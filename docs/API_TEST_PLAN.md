@@ -64,12 +64,11 @@ curl http://localhost:8000/api/admin/dashboard
     "pending": 4
   },
   "products": {
-    "total_master": 5,
-    "total_prices": 13
+    "in_stock": 5,
+    "hidden_in_stock": 0
   },
-  "quality": {
-    "outliers_total": 2,
-    "outliers_high_severity": 2
+  "prices": {
+    "suspicious": 2
   }
 }
 ```
@@ -199,48 +198,14 @@ curl -X POST "http://localhost:8000/api/admin/flags/reject/flag-004?product_type
 
 ---
 
-## 4. Outlier Detection
+## 4. Price Check
 
-### Test 4.1: Get All Outliers
+### Test 4.1: Get Suspicious Prices
 ```bash
-curl http://localhost:8000/api/admin/outliers
+curl http://localhost:8000/api/admin/price-check
 ```
 
-**Expected Response:**
-```json
-{
-  "count": 2,
-  "outliers": [
-    {
-      "price_id": "price-003",
-      "dispensary_id": "disp-003",
-      "amount": 120.0,
-      "state_average": 71.0,
-      "deviation_percent": 69.01,
-      "z_score": 1.41,
-      "severity": "medium",
-      "product_name": "Blue Dream"
-    },
-    {
-      "price_id": "price-010",
-      "dispensary_id": "disp-003",
-      "amount": 5.0,
-      "state_average": 26.0,
-      "deviation_percent": -80.77,
-      "z_score": 1.41,
-      "severity": "medium",
-      "product_name": "OG Kush Vape Cart"
-    }
-  ]
-}
-```
-
-### Test 4.2: Get Outliers with Limit
-```bash
-curl "http://localhost:8000/api/admin/outliers?limit=1"
-```
-
-**Expected Response:** Array with only 1 outlier (highest z-score)
+**Expected Response:** Sizes that one store sells for at least double another store's price, largest difference first, each with `product_id`, `product_name`, `weight`, `store_count`, `lowest`, `highest` and `ratio`
 
 ---
 
@@ -332,7 +297,6 @@ curl -X POST http://localhost:8000/api/admin/products/prod-001/split \
 | `/flags/pending` | `limit` | int | 50 | 1-100 |
 | `/flags/pending` | `skip` | int | 0 | 0+ |
 | `/flags/pending` | `dispensary_id` | string | null | - |
-| `/outliers` | `limit` | int | 50 | 1-100 |
 
 ---
 

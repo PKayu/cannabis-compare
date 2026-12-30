@@ -75,7 +75,7 @@ def test_app():
     from fastapi import FastAPI
     from routers import (
         admin_flags, admin_scrapers, search, products, dispensaries, auth, users,
-        scrapers, reviews, watchlist, notifications
+        reviews, watchlist, notifications
     )
     from fastapi.middleware.cors import CORSMiddleware
 
@@ -95,7 +95,6 @@ def test_app():
     test_app_instance.include_router(search.router)
     test_app_instance.include_router(products.router)
     test_app_instance.include_router(dispensaries.router)
-    test_app_instance.include_router(scrapers.router)
     test_app_instance.include_router(watchlist.router)
     test_app_instance.include_router(notifications.router)
 

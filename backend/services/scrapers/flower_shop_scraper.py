@@ -410,6 +410,7 @@ class FlowerShopBaseScraper(BaseScraper):
     dispensary_name="The Flower Shop Logan",
     dispensary_location="North Logan, UT",
     schedule_minutes=120,
+    scheduled=False,  # The site answers GitHub's servers with a bot check (HTTP 403), which we do not work around
     description=(
         "Playwright scraper for The Flower Shop Logan, UT "
         "(iHeartJane frameless embed; store_id=5150)"
@@ -436,6 +437,7 @@ class FlowerShopLoganScraper(FlowerShopBaseScraper):
     dispensary_name="The Flower Shop Ogden",
     dispensary_location="South Ogden, UT",
     schedule_minutes=120,
+    scheduled=False,  # The site answers GitHub's servers with a bot check (HTTP 403), which we do not work around
     description=(
         "Playwright scraper for The Flower Shop Ogden, UT "
         "(iHeartJane frameless embed; store_id=5151)"

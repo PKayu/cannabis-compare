@@ -1,4 +1,4 @@
 """Quality assurance services package"""
-from .outlier_detection import OutlierDetector
+from .price_check import find_suspicious_prices
 
-__all__ = ["OutlierDetector"]
+__all__ = ["find_suspicious_prices"]

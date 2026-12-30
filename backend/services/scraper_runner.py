@@ -20,7 +20,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from models import Product, Price, Dispensary, ScraperRun
-from services.normalization.scorer import ConfidenceScorer
+from services.normalization.scorer import ConfidenceScorer, load_rejected_matches
 from services.normalization.weight_parser import SOLD_BY_STRENGTH, package_strength
 from services.scrapers.registry import ScraperRegistry
 
@@ -209,6 +209,8 @@ class ScraperRunner:
                 for m in master_products
             ]
 
+            rejected_matches = load_rejected_matches(self.db, dispensary.id)
+
             # 4. Process each product through ConfidenceScorer
             processed_count = 0
             flags_created = 0
@@ -224,7 +226,8 @@ class ScraperRunner:
                         db=self.db,
                         scraped_product=scraped,
                         dispensary_id=dispensary.id,
-                        candidates=candidates
+                        candidates=candidates,
+                        rejected_matches=rejected_matches
                     )
 
                     if action in ("new_product_flagged", "review_flag_created"):

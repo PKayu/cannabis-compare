@@ -9,6 +9,7 @@ Confidence thresholds:
 A high score is capped when the names' distinguishing words disagree
 (see product_identity.py).
 """
+from functools import lru_cache
 from rapidfuzz import fuzz
 from typing import Tuple, Optional, List, Set
 import logging
@@ -289,6 +290,7 @@ class ProductMatcher:
         return 0.0
 
     @staticmethod
+    @lru_cache(maxsize=20_000)
     def normalize_product_name(name: str) -> str:
         """
         Normalize product name for comparison.
@@ -319,6 +321,7 @@ class ProductMatcher:
         return normalized.strip()
 
     @staticmethod
+    @lru_cache(maxsize=20_000)
     def normalize_brand_name(name: str) -> str:
         """
         Normalize brand name for comparison.

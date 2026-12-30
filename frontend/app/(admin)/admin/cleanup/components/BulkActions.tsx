@@ -9,8 +9,6 @@ interface BulkActionsProps {
   activeTab: FilterTab
   onSelectAll: () => void
   onDeselectAll: () => void
-  onBulkApprove: () => Promise<void> | void
-  onBulkReject: () => Promise<void> | void
   onBulkDismiss: () => Promise<void> | void
   onBulkClean?: () => Promise<void> | void
   onBulkDelete?: () => Promise<void> | void
@@ -27,8 +25,6 @@ export function BulkActions({
   activeTab,
   onSelectAll,
   onDeselectAll,
-  onBulkApprove,
-  onBulkReject,
   onBulkDismiss,
   onBulkClean,
   onBulkDelete,
@@ -37,7 +33,7 @@ export function BulkActions({
   bulkMergePendingWinners,
 }: BulkActionsProps) {
   const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const [confirmAction, setConfirmAction] = useState<'approve' | 'reject' | 'dismiss' | 'clean' | 'delete' | 'merge' | null>(null)
+  const [confirmAction, setConfirmAction] = useState<'dismiss' | 'clean' | 'delete' | 'merge' | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
 
   if (selectedFlagIds.length === 0) return null
@@ -50,11 +46,7 @@ export function BulkActions({
   const handleConfirm = async () => {
     setIsProcessing(true)
     try {
-      if (confirmAction === 'approve') {
-        await onBulkApprove()
-      } else if (confirmAction === 'reject') {
-        await onBulkReject()
-      } else if (confirmAction === 'dismiss') {
+      if (confirmAction === 'dismiss') {
         await onBulkDismiss()
       } else if (confirmAction === 'clean' && onBulkClean) {
         await onBulkClean()
@@ -77,10 +69,6 @@ export function BulkActions({
 
   const getActionDescription = () => {
     switch (confirmAction) {
-      case 'approve':
-        return 'merge them with the matched products'
-      case 'reject':
-        return 'create new products for each flag'
       case 'dismiss':
         return 'dismiss them without creating products'
       case 'clean':
@@ -96,11 +84,9 @@ export function BulkActions({
 
   const getConfirmButtonClass = () => {
     switch (confirmAction) {
-      case 'approve':
       case 'clean':
       case 'merge':
         return 'bg-green-600 hover:bg-green-700'
-      case 'reject':
       case 'delete':
         return 'bg-red-600 hover:bg-red-700'
       case 'dismiss':
@@ -153,33 +139,6 @@ export function BulkActions({
               className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-300 text-white text-sm font-medium rounded-md shadow-sm transition-colors"
             >
               Delete All
-            </button>
-          </>
-        )}
-
-        {/* Legacy Review tab: Approve All + Reject All + Dismiss All */}
-        {(activeTab === 'legacy_review' || activeTab === 'all') && (
-          <>
-            <button
-              onClick={() => handleActionClick('approve')}
-              disabled={isProcessing}
-              className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-green-300 text-white text-sm font-medium rounded-md shadow-sm transition-colors"
-            >
-              Approve All
-            </button>
-            <button
-              onClick={() => handleActionClick('reject')}
-              disabled={isProcessing}
-              className="px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-300 text-white text-sm font-medium rounded-md shadow-sm transition-colors"
-            >
-              Reject All
-            </button>
-            <button
-              onClick={() => handleActionClick('dismiss')}
-              disabled={isProcessing}
-              className="px-4 py-2 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-300 text-white text-sm font-medium rounded-md shadow-sm transition-colors"
-            >
-              Dismiss All
             </button>
           </>
         )}

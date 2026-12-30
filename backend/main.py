@@ -24,7 +24,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from routers import (
     admin_flags, admin_scrapers, search, products, dispensaries, auth, users,
-    scrapers, reviews, watchlist, notifications
+    reviews, watchlist, notifications
 )
 
 # Import all scrapers to trigger self-registration via @register_scraper decorator
@@ -171,7 +171,6 @@ app.include_router(reviews.router)
 app.include_router(search.router)
 app.include_router(products.router)
 app.include_router(dispensaries.router)
-app.include_router(scrapers.router)
 app.include_router(watchlist.router)
 app.include_router(notifications.router)
 

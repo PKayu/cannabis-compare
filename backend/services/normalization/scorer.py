@@ -13,7 +13,7 @@ Products use a parent/variant hierarchy:
 - Variant (is_master=False): quantity-specific, holds prices
 """
 from sqlalchemy.orm import Session
-from typing import Optional, Tuple, List
+from typing import Optional, Set, Tuple, List
 import logging
 import math
 
@@ -120,6 +120,73 @@ def find_or_create_variant(
     return variant
 
 
+def split_listing_name(
+    name: str,
+    weight: Optional[str],
+    category: Optional[str]
+) -> Tuple[str, Optional[str], Optional[str], Optional[float]]:
+    """
+    Separate a store's product name from the size written inside it.
+
+    Args:
+        name: Product name as listed by the store
+        weight: The store's own weight field, if any
+        category: Product type
+
+    Returns:
+        Tuple of (name used for matching, weight, weight label found in the
+        name, that weight in grams)
+    """
+    junk_cleaned = clean_product_name(name)
+    name_without_size, raw_weight = junk_cleaned, weight
+    if (category or "").lower() in SOLD_BY_WEIGHT:
+        name_without_size, raw_weight = split_package_size(junk_cleaned, raw_weight)
+    clean_name, weight_label, weight_g = extract_weight_from_name(name_without_size)
+    return (
+        strip_trailing_separators(clean_name or name_without_size),
+        raw_weight, weight_label, weight_g,
+    )
+
+
+def load_rejected_matches(db: Session, dispensary_id: str) -> Set[Tuple[str, str]]:
+    """
+    Get the matches an admin undid for a store, so scrapes do not repeat them.
+
+    A rejection stops counting once its separate product is gone, for example
+    because the admin merged the two products again.
+
+    Args:
+        db: Database session
+        dispensary_id: ID of the dispensary being scraped
+
+    Returns:
+        Set of (lowercase listing name, product ID it must not match)
+    """
+    from models import Product, ScraperFlag
+
+    rows = (
+        db.query(ScraperFlag, Product)
+        .outerjoin(Product, Product.id == ScraperFlag.secondary_product_id)
+        .filter(
+            ScraperFlag.dispensary_id == dispensary_id,
+            ScraperFlag.flag_type == "match_review",
+            ScraperFlag.status == "rejected",
+            ScraperFlag.matched_product_id.isnot(None),
+        )
+        .all()
+    )
+    return {
+        (
+            split_listing_name(
+                flag.original_name, flag.original_weight, flag.original_category
+            )[0].lower(),
+            flag.matched_product_id,
+        )
+        for flag, separate in rows
+        if flag.secondary_product_id is None or (separate and separate.is_master)
+    }
+
+
 class ConfidenceScorer:
     """Manages confidence-based product matching and normalization"""
 
@@ -128,7 +195,8 @@ class ConfidenceScorer:
         db: Session,
         scraped_product: ScrapedProduct,
         dispensary_id: str,
-        candidates: Optional[List[dict]] = None
+        candidates: Optional[List[dict]] = None,
+        rejected_matches: Optional[Set[Tuple[str, str]]] = None
     ) -> Tuple[Optional[str], str]:
         """
         Process a scraped product and determine how to handle it.
@@ -141,6 +209,8 @@ class ConfidenceScorer:
                         (avoids re-querying on every call). Each dict has:
                         id, name, brand, thc_percentage.
                         List is mutated (new products appended) for cache freshness.
+            rejected_matches: Result of load_rejected_matches() for this store
+                              (loaded here when omitted)
 
         Returns:
             Tuple of (product_id, action_taken)
@@ -182,14 +252,23 @@ class ConfidenceScorer:
                 })
 
         # Clean name first (remove cart text, junk), then extract weight
-        junk_cleaned = clean_product_name(scraped_product.name)
-        name_without_size, raw_weight = junk_cleaned, scraped_product.weight
-        if (scraped_product.category or "").lower() in SOLD_BY_WEIGHT:
-            name_without_size, raw_weight = split_package_size(junk_cleaned, raw_weight)
-        clean_name, extracted_weight_label, extracted_weight_g = extract_weight_from_name(
-            name_without_size
+        name_for_matching, raw_weight, extracted_weight_label, extracted_weight_g = (
+            split_listing_name(
+                scraped_product.name, scraped_product.weight, scraped_product.category
+            )
         )
-        name_for_matching = strip_trailing_separators(clean_name or name_without_size)
+
+        if rejected_matches is None:
+            rejected_matches = load_rejected_matches(db, dispensary_id)
+        rejected_ids = {
+            product_id for name, product_id in rejected_matches
+            if name == name_for_matching.lower()
+        }
+        # A filtered copy would hide products appended below, so keep both lists
+        allowed = (
+            [c for c in candidates if c["id"] not in rejected_ids]
+            if rejected_ids else candidates
+        )
 
         # Weight in grams for the matching signal: prefer the scraper-provided
         # weight field, fall back to the weight extracted from the name.
@@ -205,7 +284,7 @@ class ConfidenceScorer:
         # without that, every scrape would add the same accessory again.
         if scraped_product.category == "hardware":
             best_match = ConfidenceScorer._find_same_hardware(
-                name_for_matching, scraped_product.brand, candidates
+                name_for_matching, scraped_product.brand, allowed
             )
             confidence, match_type = (
                 (1.0, "auto_merge") if best_match else (0.0, "new_product")
@@ -217,7 +296,7 @@ class ConfidenceScorer:
             best_match, confidence, match_type = ProductMatcher.find_best_match(
                 scraped_name=name_for_matching,
                 scraped_brand=scraped_product.brand,
-                candidates=candidates,
+                candidates=allowed,
                 scraped_weight_g=weight_g_for_matching,
                 product_type=scraped_product.category
             )
@@ -372,11 +451,11 @@ class ConfidenceScorer:
             )
 
             # Check data quality to decide if product needs admin cleanup.
-            # Pass junk_cleaned (after junk removal, before weight extraction)
+            # Pass the name after junk removal but before weight extraction
             # so the reduction-ratio check doesn't false-positive on weights.
             from services.normalization.data_quality import check_data_quality
             is_dirty, issue_tags = check_data_quality(
-                scraped_product, junk_cleaned
+                scraped_product, clean_product_name(scraped_product.name)
             )
 
             # Create parent product (is_master=True, no weight in name)

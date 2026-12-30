@@ -4,48 +4,51 @@ Flag analyzer utilities for computing match types and data quality scores.
 This module provides helper functions for the cleanup queue to categorize and prioritize flags.
 """
 
-from typing import List, Optional
-from uuid import UUID
+from typing import Dict, Iterable, List, Optional
 from sqlalchemy.orm import Session
 from models import ScraperFlag, Price
 
 # Valid product categories
 VALID_CATEGORIES = [
-    'flower', 'concentrate', 'edible', 'vaporizer',
-    'topical', 'tincture', 'pre-roll', 'other'
+    'flower', 'vape', 'concentrate', 'edible',
+    'tincture', 'topical', 'hardware', 'other'
 ]
 
 
-def get_matched_product_dispensary_ids(matched_product_id: UUID, db: Session) -> List[UUID]:
+def get_matched_product_dispensary_ids(
+    matched_product_ids: Iterable[str], db: Session
+) -> Dict[str, List[str]]:
     """
-    Get list of dispensary IDs where the matched product is sold.
+    Get the dispensaries where each matched product is sold, in one query.
 
     Args:
-        matched_product_id: UUID of the matched product
+        matched_product_ids: IDs of the matched products
         db: Database session
 
     Returns:
-        List of dispensary UUIDs where the product has prices
+        Dispensary IDs by product ID; products without prices are left out
     """
-    dispensary_ids = (
-        db.query(Price.dispensary_id)
-        .filter(Price.product_id == matched_product_id)
+    rows = (
+        db.query(Price.product_id, Price.dispensary_id)
+        .filter(Price.product_id.in_(set(matched_product_ids)))
         .distinct()
         .all()
     )
+    found: Dict[str, List[str]] = {}
+    for product_id, dispensary_id in rows:
+        found.setdefault(product_id, []).append(str(dispensary_id))
+    return found
 
-    return [str(disp_id[0]) for disp_id in dispensary_ids]
 
-
-def compute_match_type(flag: ScraperFlag, db: Session) -> Optional[str]:
+def compute_match_type(
+    flag: ScraperFlag, matched_product_dispensary_ids: List[str]
+) -> Optional[str]:
     """
     Determine if a flag represents a cross-dispensary match or same-dispensary match.
 
-    Compares the flag's dispensary with the dispensaries where the matched product is sold.
-
     Args:
         flag: ScraperFlag instance
-        db: Database session
+        matched_product_dispensary_ids: Where the matched product is sold
 
     Returns:
         "cross_dispensary" if matched product is sold at different dispensaries
@@ -54,18 +57,9 @@ def compute_match_type(flag: ScraperFlag, db: Session) -> Optional[str]:
     """
     if not flag.matched_product_id:
         return None
-
-    matched_product_dispensary_ids = get_matched_product_dispensary_ids(
-        flag.matched_product_id, db
-    )
-
-    flag_dispensary_str = str(flag.dispensary_id)
-
-    # If matched product is sold at the same dispensary as the flag
-    if flag_dispensary_str in matched_product_dispensary_ids:
+    if str(flag.dispensary_id) in matched_product_dispensary_ids:
         return "same_dispensary"
-    else:
-        return "cross_dispensary"
+    return "cross_dispensary"
 
 
 def compute_data_quality(flag: ScraperFlag) -> str:

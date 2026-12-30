@@ -335,6 +335,106 @@ class ScraperFlagProcessor:
         )
 
     @staticmethod
+    def separate_auto_merge(
+        db: Session,
+        flag_id: str,
+        admin_id: str,
+        notes: str = "",
+    ) -> Optional[str]:
+        """
+        Undo a wrong automatic match.
+
+        Moves the store's listing, with its price, to a product of its own.
+        Other stores' listings stay where they are, and later scrapes no longer
+        match the listing to the old product (see load_rejected_matches).
+
+        Args:
+            db: Database session
+            flag_id: The auto_merged flag to undo
+            admin_id: ID of the admin
+            notes: Optional admin notes
+
+        Returns:
+            ID of the new product, or None if the store no longer has the
+            listing (the match is still never repeated)
+
+        Raises:
+            ValueError: If the flag cannot be undone
+        """
+        from models import Price, Product, ScraperFlag
+        from services.normalization.scorer import (
+            ConfidenceScorer, find_or_create_variant, split_listing_name
+        )
+        from services.scrapers.base_scraper import ScrapedProduct
+
+        flag = db.query(ScraperFlag).filter(ScraperFlag.id == flag_id).first()
+        if not flag:
+            raise ValueError(f"ScraperFlag not found: {flag_id}")
+        if flag.status != "auto_merged":
+            raise ValueError(f"Only automatic matches can be separated, got: {flag.status}")
+
+        # The product may itself have been merged into another one since
+        product = db.query(Product).filter(Product.id == flag.matched_product_id).first()
+        while product and not product.is_master and product.master_product_id:
+            product = db.query(Product).filter(Product.id == product.master_product_id).first()
+        if not product:
+            raise ValueError("The matched product no longer exists")
+
+        listings = (
+            db.query(Price, Product)
+            .join(Product, Product.id == Price.product_id)
+            .filter(Product.master_product_id == product.id)
+            .all()
+        )
+        at_store = [(p, v) for p, v in listings if p.dispensary_id == flag.dispensary_id]
+        moving = [(p, v) for p, v in at_store if p.product_url == flag.original_url]
+        if not moving and len(at_store) > 1:
+            raise ValueError("This store has several listings here and none has the original link")
+        moving = moving or at_store
+        if moving and len(moving) == len(listings):
+            raise ValueError("This is the product's only listing, so there is nothing to separate")
+
+        new_parent = None
+        if moving:
+            name = split_listing_name(
+                flag.original_name, flag.original_weight, flag.original_category
+            )[0]
+            new_parent = Product(
+                name=name,
+                product_type=flag.original_category or product.product_type,
+                brand_id=ConfidenceScorer._get_or_create_brand(db, flag.brand_name),
+                thc_percentage=flag.original_thc,
+                cbd_percentage=flag.original_cbd,
+                thc_content=flag.original_thc_content,
+                cbd_content=flag.original_cbd_content,
+                is_master=True,
+                normalization_confidence=1.0,  # Admin-verified
+            )
+            db.add(new_parent)
+            db.flush()
+            for price, old_variant in moving:
+                variant = find_or_create_variant(
+                    db, new_parent.id, old_variant.weight,
+                    ScrapedProduct(
+                        name=name, brand=flag.brand_name,
+                        category=new_parent.product_type, price=price.amount,
+                        weight=old_variant.weight, url=price.product_url,
+                    ),
+                )
+                price.product_id = variant.id
+
+        flag.status = "rejected"
+        flag.matched_product_id = product.id
+        flag.secondary_product_id = new_parent.id if new_parent else None
+        flag.resolved_by = admin_id
+        flag.resolved_at = datetime.utcnow()
+        flag.admin_notes = notes
+        db.commit()
+
+        logger.info(f"Separated '{flag.original_name}' from {product.id} by admin {admin_id}")
+        return new_parent.id if new_parent else None
+
+    @staticmethod
     def get_pending_flags(
         db: Session,
         limit: int = 50,

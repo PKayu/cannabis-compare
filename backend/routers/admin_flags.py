@@ -5,15 +5,14 @@ Provides endpoints for:
 - Viewing pending flags in the cleanup queue
 - Approving/rejecting/dismissing flag merges
 - Merging and splitting products
-- Viewing outlier price alerts
-- Scraper correction analytics
+- Finding suspicious prices
 - Statistics and monitoring
 """
 from fastapi import APIRouter, Depends, HTTPException, Query, Body
-from sqlalchemy.orm import Session
-from sqlalchemy import func, case
+from sqlalchemy.orm import Session, aliased, joinedload
+from sqlalchemy import distinct, func, or_
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime
 from pydantic import BaseModel
 import logging
 import re
@@ -95,7 +94,7 @@ def _product_pair_summary(db, product_id: str) -> Optional[dict]:
 from database import get_db
 from models import ScraperFlag, Product, Price, Brand, Dispensary, ScraperRun, User
 from services.normalization.flag_processor import ScraperFlagProcessor
-from services.quality.outlier_detection import OutlierDetector
+from services.quality.price_check import find_suspicious_prices
 from services.admin.flag_analyzer import (
     compute_match_type,
     compute_data_quality,
@@ -224,11 +223,13 @@ async def get_pending_flags(
     max_confidence: Optional[float] = Query(None, ge=0.0, le=1.0),
     sort_by: Optional[str] = Query("created_at", pattern="^(confidence|created_at)$"),
     sort_order: Optional[str] = Query("desc", pattern="^(asc|desc)$"),
-    include_auto_merged: bool = Query(False),  # When True, also returns auto_merged flags
+    status: str = Query("pending", pattern="^(pending|auto_merged)$"),
     flag_type: Optional[str] = Query(None, pattern="^(match_review|data_cleanup|duplicate_pair)$"),
 ):
     """
-    Get pending ScraperFlags for admin review with advanced filtering and sorting.
+    Get ScraperFlags for admin review with advanced filtering and sorting.
+
+    Returns pending flags, or with status=auto_merged the automatic matches.
 
     New filtering capabilities:
     - match_type: Filter by cross-dispensary vs same-dispensary matches
@@ -238,12 +239,10 @@ async def get_pending_flags(
     - sort_order: Ascending or descending
     """
     # Build base query with DB-level filters
-    if include_auto_merged:
-        query = db.query(ScraperFlag).filter(
-            ScraperFlag.status.in_(["pending", "auto_merged"])
-        )
-    else:
-        query = db.query(ScraperFlag).filter(ScraperFlag.status == "pending")
+    query = db.query(ScraperFlag).options(
+        joinedload(ScraperFlag.dispensary),
+        joinedload(ScraperFlag.matched_product).joinedload(Product.brand),
+    ).filter(ScraperFlag.status == status)
 
     if dispensary_id:
         query = query.filter(ScraperFlag.dispensary_id == dispensary_id)
@@ -260,11 +259,11 @@ async def get_pending_flags(
     if sort_by == "confidence":
         from sqlalchemy import asc, desc as sa_desc
         order_fn = sa_desc if sort_order == "desc" else asc
-        query = query.order_by(order_fn(ScraperFlag.confidence_score))
+        query = query.order_by(order_fn(ScraperFlag.confidence_score), ScraperFlag.id)
     else:
         from sqlalchemy import asc, desc as sa_desc
         order_fn = sa_desc if sort_order == "desc" else asc
-        query = query.order_by(order_fn(ScraperFlag.created_at))
+        query = query.order_by(order_fn(ScraperFlag.created_at), ScraperFlag.id)
 
     # When no Python-level filters are active, paginate at DB level (fast path)
     use_db_pagination = not match_type and not data_quality
@@ -273,11 +272,18 @@ async def get_pending_flags(
     else:
         all_flags = query.all()
 
+    dispensary_ids_by_product = get_matched_product_dispensary_ids(
+        [f.matched_product_id for f in all_flags if f.matched_product_id], db
+    )
+
     # Build full response list with computed fields, then filter
     flag_data = []
     for flag in all_flags:
         # Compute match type and quality
-        match_type_computed = compute_match_type(flag, db)
+        matched_product_dispensary_ids = dispensary_ids_by_product.get(
+            flag.matched_product_id, []
+        )
+        match_type_computed = compute_match_type(flag, matched_product_dispensary_ids)
         quality_computed = compute_data_quality(flag)
 
         # Apply Python-level filters
@@ -290,21 +296,12 @@ async def get_pending_flags(
                 continue
 
         # Get dispensary name
-        dispensary = db.query(Dispensary).filter(
-            Dispensary.id == flag.dispensary_id
-        ).first()
+        dispensary = flag.dispensary
 
         # Get matched product if exists
         matched_product = None
-        matched_product_dispensary_ids = []
         if flag.matched_product_id:
-            matched_product_dispensary_ids = get_matched_product_dispensary_ids(
-                flag.matched_product_id, db
-            )
-
-            product = db.query(Product).filter(
-                Product.id == flag.matched_product_id
-            ).first()
+            product = flag.matched_product
             if product:
                 matched_product = {
                     "id": product.id,
@@ -640,25 +637,19 @@ async def reject_auto_merge(
     admin_id: str = Depends(verify_admin)
 ):
     """
-    Mark an auto-merged flag as rejected (bad merge decision).
+    Undo a wrong automatic match.
 
-    This is a non-destructive operation — it marks the audit flag as rejected
-    without touching price or product records (the price update may have been
-    legitimate). Use this to record disagreement with an auto-merge for
-    analytics and future training purposes.
+    The store's listing moves to a product of its own, and later scrapes
+    do not match it to the old product again.
     """
-    flag = db.query(ScraperFlag).filter(
-        ScraperFlag.id == flag_id,
-        ScraperFlag.status == "auto_merged"
-    ).first()
-    if not flag:
-        raise HTTPException(status_code=404, detail="Auto-merged flag not found or already resolved")
-
-    flag.status = "rejected"
-    flag.admin_notes = request.notes or ""
-    flag.resolved_at = datetime.utcnow()
-    db.commit()
-    return {"status": "rejected", "flag_id": flag_id}
+    try:
+        product_id = ScraperFlagProcessor.separate_auto_merge(
+            db=db, flag_id=flag_id, admin_id=admin_id, notes=request.notes or ""
+        )
+    except ValueError as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "separated", "flag_id": flag_id, "product_id": product_id}
 
 
 @router.post("/flags/bulk-action")
@@ -725,17 +716,12 @@ async def bulk_action_flags(
                     notes=request.admin_notes or "",
                 )
             elif request.action == "reject_auto_merge":
-                flag = db.query(ScraperFlag).filter(
-                    ScraperFlag.id == flag_id,
-                    ScraperFlag.status == "auto_merged"
-                ).first()
-                if flag:
-                    flag.status = "rejected"
-                    flag.admin_notes = request.admin_notes or ""
-                    flag.resolved_at = datetime.utcnow()
-                    db.flush()
-                else:
-                    raise ValueError(f"Flag {flag_id} is not an auto_merged flag")
+                ScraperFlagProcessor.separate_auto_merge(
+                    db=db,
+                    flag_id=flag_id,
+                    admin_id=admin_id,
+                    notes=request.admin_notes or "",
+                )
             success_count += 1
         except Exception as e:
             failed_count += 1
@@ -751,110 +737,6 @@ async def bulk_action_flags(
         "total_requested": len(request.flag_ids),
         "errors": errors
     }
-
-
-# === Flag Analytics Endpoint ===
-
-@router.get("/flags/analytics")
-async def get_flag_analytics(
-    db: Session = Depends(get_db),
-    days: int = Query(30, ge=1, le=365),
-):
-    """
-    Get per-dispensary analytics on flag resolution patterns.
-
-    Helps identify which scrapers produce bad data by showing
-    dismiss rates, correction rates, and common correction patterns.
-    """
-    since = datetime.utcnow() - timedelta(days=days)
-
-    # Get all resolved flags in the time range
-    flags = (
-        db.query(ScraperFlag)
-        .filter(
-            ScraperFlag.status.in_(["approved", "rejected", "dismissed"]),
-            ScraperFlag.resolved_at >= since,
-        )
-        .all()
-    )
-
-    # Group by dispensary
-    by_dispensary = {}
-    for flag in flags:
-        disp_id = flag.dispensary_id
-        if disp_id not in by_dispensary:
-            dispensary = db.query(Dispensary).filter(
-                Dispensary.id == disp_id
-            ).first()
-            by_dispensary[disp_id] = {
-                "dispensary_id": disp_id,
-                "dispensary_name": dispensary.name if dispensary else "Unknown",
-                "total_flags": 0,
-                "approved": 0,
-                "rejected": 0,
-                "dismissed": 0,
-                "corrected": 0,
-                "correction_details": {},
-            }
-
-        entry = by_dispensary[disp_id]
-        entry["total_flags"] += 1
-        entry[flag.status] = entry.get(flag.status, 0) + 1
-
-        # Aggregate corrections
-        if flag.corrections:
-            entry["corrected"] += 1
-            for field_name, change in flag.corrections.items():
-                if field_name not in entry["correction_details"]:
-                    entry["correction_details"][field_name] = {
-                        "count": 0,
-                        "patterns": {},
-                    }
-                detail = entry["correction_details"][field_name]
-                detail["count"] += 1
-                # Track from→to patterns
-                pattern_key = f"{change.get('from', '')} -> {change.get('to', '')}"
-                detail["patterns"][pattern_key] = detail["patterns"].get(pattern_key, 0) + 1
-
-    # Format response
-    result = []
-    for disp_id, entry in by_dispensary.items():
-        total = entry["total_flags"]
-        correction_rate = entry["corrected"] / total if total > 0 else 0
-
-        # Find top corrections
-        top_corrections = []
-        for field_name, detail in entry["correction_details"].items():
-            # Find most common pattern for this field
-            common_pattern = None
-            if detail["patterns"]:
-                most_common = max(detail["patterns"], key=detail["patterns"].get)
-                parts = most_common.split(" -> ", 1)
-                common_pattern = {
-                    "from": parts[0] if parts[0] else None,
-                    "to": parts[1] if len(parts) > 1 else None,
-                }
-            top_corrections.append({
-                "field": field_name,
-                "count": detail["count"],
-                "common_pattern": common_pattern,
-            })
-
-        top_corrections.sort(key=lambda x: x["count"], reverse=True)
-
-        result.append({
-            "dispensary_id": entry["dispensary_id"],
-            "dispensary_name": entry["dispensary_name"],
-            "total_flags": total,
-            "approved": entry["approved"],
-            "rejected": entry["rejected"],
-            "dismissed": entry["dismissed"],
-            "correction_rate": round(correction_rate, 3),
-            "top_corrections": top_corrections[:5],
-        })
-
-    result.sort(key=lambda x: x["total_flags"], reverse=True)
-    return {"days": days, "by_dispensary": result}
 
 
 # === Product Merge/Split Endpoints ===
@@ -948,60 +830,6 @@ async def merge_products_batch(
     }
 
 
-@router.post("/products/repair-orphaned-variants")
-async def repair_orphaned_variants(
-    db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin),
-):
-    """
-    One-time repair for variants orphaned by pre-fix merges.
-
-    Before the variant re-parenting fix was added to merge_products, merging
-    product A into product B would demote A to a non-master without updating A's
-    child variants — leaving those variants with master_product_id pointing to the
-    now-non-master A.  The cross_dispensary_products query only follows chains that
-    end at is_master=True, so those variants (and their prices) became invisible.
-
-    This endpoint finds every such orphaned variant, walks the chain upward to the
-    true root master, and re-sets master_product_id accordingly.
-    Returns {"repaired": N} where N is the number of variants fixed.
-    """
-    from sqlalchemy.orm import aliased as sa_aliased
-
-    ParentAlias = sa_aliased(Product)
-
-    # Load all orphans: variants whose immediate parent is also a non-master
-    orphans = (
-        db.query(Product)
-        .join(ParentAlias, ParentAlias.id == Product.master_product_id)
-        .filter(
-            Product.is_master.is_(False),
-            ParentAlias.is_master.is_(False),
-        )
-        .all()
-    )
-
-    repaired = 0
-    for orphan in orphans:
-        # Walk the parent chain until we reach a true master
-        current_id = orphan.master_product_id
-        seen = {orphan.id}  # guard against cycles
-        while current_id and current_id not in seen:
-            current = db.query(Product).filter(Product.id == current_id).first()
-            if not current:
-                break
-            if current.is_master:
-                orphan.master_product_id = current.id
-                repaired += 1
-                break
-            seen.add(current_id)
-            current_id = current.master_product_id
-
-    db.commit()
-    logger.info(f"repair_orphaned_variants: fixed {repaired} orphaned variants")
-    return {"repaired": repaired}
-
-
 @router.post("/products/{product_id}/split")
 async def split_product(
     product_id: str,
@@ -1036,14 +864,10 @@ async def split_product(
 
 # === Outlier Detection Endpoints ===
 
-@router.get("/outliers")
-async def get_price_outliers(
-    db: Session = Depends(get_db),
-    limit: int = Query(50, ge=1, le=100)
-):
-    """Get price outliers across all products."""
-    outliers = OutlierDetector.get_all_outliers(db=db, limit=limit)
-    return {"count": len(outliers), "outliers": outliers}
+@router.get("/price-check")
+async def get_suspicious_prices(db: Session = Depends(get_db)):
+    """Get product sizes that one store sells for at least double another's price."""
+    return find_suspicious_prices(db)
 
 
 @router.get("/products/cross-dispensary")
@@ -1084,6 +908,7 @@ async def get_cross_dispensary_products(
             Product.is_master.is_(True),
             Product.is_active.is_(True),
             Variant.is_master.is_(False),
+            Price.in_stock.is_(True),
         )
         .group_by(Product.id, Product.name, Product.product_type, Brand.name)
         .having(func.count(sa_distinct(Price.dispensary_id)) >= min_dispensaries)
@@ -1105,6 +930,7 @@ async def get_cross_dispensary_products(
             .filter(
                 VariantD.master_product_id.in_(parent_ids),
                 VariantD.is_master.is_(False),
+                Price.in_stock.is_(True),
             )
             .distinct()
             .order_by(VariantD.master_product_id, Dispensary.name)
@@ -1134,14 +960,14 @@ async def get_dispensary_coverage(db: Session = Depends(get_db)):
     """
     Summary of how many active parent products are covered by how many dispensaries.
 
-    Returns counts for: 0 dispensaries (orphans), 1, 2, 3, 4+ dispensaries.
+    Counts in-stock listings: 0 dispensaries (sold out), 1, 2, 3, 4+ dispensaries.
     Useful for understanding how much cross-dispensary linking has occurred.
     """
     from sqlalchemy import text
 
     row = db.execute(text("""
         SELECT
-            COUNT(*) FILTER (WHERE disp_count = 0) AS orphans,
+            COUNT(*) FILTER (WHERE disp_count = 0) AS sold_out,
             COUNT(*) FILTER (WHERE disp_count = 1) AS single_dispensary,
             COUNT(*) FILTER (WHERE disp_count = 2) AS two_dispensaries,
             COUNT(*) FILTER (WHERE disp_count = 3) AS three_dispensaries,
@@ -1153,7 +979,7 @@ async def get_dispensary_coverage(db: Session = Depends(get_db)):
                 COUNT(DISTINCT pr.dispensary_id) AS disp_count
             FROM products p
             LEFT JOIN products v ON v.master_product_id = p.id AND v.is_master = false
-            LEFT JOIN prices pr ON pr.product_id = v.id
+            LEFT JOIN prices pr ON pr.product_id = v.id AND pr.in_stock = true
             WHERE p.is_master = true AND p.is_active = true
             GROUP BY p.id
         ) sub
@@ -1161,7 +987,7 @@ async def get_dispensary_coverage(db: Session = Depends(get_db)):
 
     return {
         "total_active": row.total_active,
-        "orphans": row.orphans,
+        "sold_out": row.sold_out,
         "single_dispensary": row.single_dispensary,
         "two_dispensaries": row.two_dispensaries,
         "three_dispensaries": row.three_dispensaries,
@@ -1170,7 +996,7 @@ async def get_dispensary_coverage(db: Session = Depends(get_db)):
     }
 
 
-def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
+def _compute_duplicate_pairs(db: Session) -> list:
     """
     Pairwise fuzzy scan for potential duplicate products across all active
     master products within the same product_type.
@@ -1178,11 +1004,11 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
     Includes both cross-dispensary pairs and same-dispensary pairs (the latter
     marked with same_dispensary=True so the admin can filter).
 
-    Returns pairs with 65–84% confidence sorted by confidence descending.
-    This is O(n²) — ~5–15 seconds for 1,344 products. Only call on demand.
+    Returns pairs with 65–84% confidence: those in stock on both sides first,
+    then by confidence descending. Only call on demand.
     """
     from collections import defaultdict
-    from sqlalchemy.orm import aliased
+    from rapidfuzz import fuzz, process
     from services.normalization.matcher import ProductMatcher
 
     # Load all active master products with brands
@@ -1200,7 +1026,9 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
     # without an extra per-pair DB hit.
     VariantD = aliased(Product)
     all_disp_rows = (
-        db.query(VariantD.master_product_id, Price.dispensary_id, Price.product_url)
+        db.query(
+            VariantD.master_product_id, Price.dispensary_id, Price.product_url, Price.in_stock
+        )
         .join(Price, Price.product_id == VariantD.id)
         .filter(
             VariantD.master_product_id.in_(master_ids),
@@ -1211,8 +1039,11 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
     product_disp_ids: dict = defaultdict(set)
     # (master_product_id, dispensary_id) → first non-null product_url found
     product_disp_urls: dict = {}
-    for pid, did, url in all_disp_rows:
+    in_stock_ids: set = set()
+    for pid, did, url, in_stock in all_disp_rows:
         product_disp_ids[pid].add(did)
+        if in_stock:
+            in_stock_ids.add(pid)
         if url and (pid, did) not in product_disp_urls:
             product_disp_urls[(pid, did)] = url
 
@@ -1238,6 +1069,24 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
         for m in masters
     ]
 
+    # The full comparison is slow, so prepare what a quick check needs to rule
+    # out nearly all pairs first. It computes the same name and brand score.
+    for c in candidates:
+        c["sorted_name"] = " ".join(
+            sorted(ProductMatcher.normalize_product_name(c["base_name"]).split())
+        )
+        c["sorted_brand"] = " ".join(
+            sorted(ProductMatcher.normalize_brand_name(c["brand"]).split())
+        )
+    brand_scores: dict = {}
+    needed = ProductMatcher.REVIEW_THRESHOLD * (
+        ProductMatcher.NAME_WEIGHT + ProductMatcher.BRAND_WEIGHT
+    )
+    # What the names must score even when the brands are identical
+    lowest_name_score = (
+        needed - ProductMatcher.BRAND_WEIGHT
+    ) / ProductMatcher.NAME_WEIGHT * 100 - 0.001
+
     # Group candidates by product_type to minimize O(n²) comparisons
     type_groups: dict = defaultdict(list)
     for c in candidates:
@@ -1248,11 +1097,25 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
     # Run pairwise comparison within each type group
     pairs = []
     for group in type_groups.values():
-        n = len(group)
-        for i in range(n):
-            for j in range(i + 1, n):
-                a = group[i]
-                b = group[j]
+        names = [c["sorted_name"] for c in group]
+        for i, a in enumerate(group):
+            similar = process.extract(
+                a["sorted_name"], names[i + 1:], scorer=fuzz.ratio,
+                score_cutoff=lowest_name_score, limit=None,
+            )
+            for _, name_score, offset in similar:
+                b = group[i + 1 + offset]
+
+                brands = (a["sorted_brand"], b["sorted_brand"])
+                brand_score = brand_scores.get(brands)
+                if brand_score is None:
+                    brand_score = brand_scores[brands] = fuzz.ratio(*brands) / 100
+                needed_name = (
+                    needed - brand_score * ProductMatcher.BRAND_WEIGHT
+                ) / ProductMatcher.NAME_WEIGHT * 100
+                # The small margin absorbs floating-point rounding
+                if name_score < needed_name - 0.001:
+                    continue
 
                 # Pairs sharing a dispensary are still candidates (intra-store
                 # duplicates were previously invisible) — just marked so the
@@ -1296,8 +1159,13 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
                         "same_dispensary": same_dispensary,
                     })
 
-    # Sort by confidence descending
-    pairs.sort(key=lambda x: x["confidence"], reverse=True)
+    pairs.sort(
+        key=lambda x: (
+            x["product_a_id"] in in_stock_ids and x["product_b_id"] in in_stock_ids,
+            x["confidence"],
+        ),
+        reverse=True,
+    )
 
     # Deduplicate pairs by both product-ID pair and product name pair.
     # ID-based: guards against the same two masters appearing more than once
@@ -1320,11 +1188,11 @@ def _compute_duplicate_pairs(db: Session, limit: int = 500) -> list:
             seen_name_pairs.add(name_key)
             deduped.append(pair)
 
-    return deduped[:limit]
+    return deduped
 
 
 @router.post("/products/duplicate-scan")
-async def run_duplicate_scan(
+def run_duplicate_scan(
     db: Session = Depends(get_db),
     admin_id: str = Depends(verify_admin),
     limit: int = Query(500, ge=1, le=1000),
@@ -1335,15 +1203,20 @@ async def run_duplicate_scan(
 
     Pairs that already have a flag in ANY status (pending, dismissed, merged)
     are skipped — dismissing a pair permanently keeps it out of future scans.
+    At most `limit` new pairs are saved; "remaining" says how many are left
+    for the next scan.
     """
-    pairs = _compute_duplicate_pairs(db, limit=limit)
+    # Not async: the scan would block every other request
+    pairs = _compute_duplicate_pairs(db)
 
     # Existing pair keys (sorted id tuples) across all statuses
     existing_keys = {
         tuple(sorted((f.matched_product_id, f.secondary_product_id)))
         for f in db.query(ScraperFlag)
         .filter(
-            ScraperFlag.flag_type == "duplicate_pair",
+            # An undone automatic match is also a "not the same" decision
+            or_(ScraperFlag.flag_type == "duplicate_pair", ScraperFlag.status == "rejected"),
+            ScraperFlag.matched_product_id.isnot(None),
             ScraperFlag.secondary_product_id.isnot(None),
         )
         .all()
@@ -1351,11 +1224,15 @@ async def run_duplicate_scan(
 
     created = 0
     skipped_existing = 0
+    remaining = 0
     for pair in pairs:
         # Canonical pair key: matched_product_id < secondary_product_id
         low_id, high_id = sorted((pair["product_a_id"], pair["product_b_id"]))
         if (low_id, high_id) in existing_keys:
             skipped_existing += 1
+            continue
+        if created == limit:
+            remaining += 1
             continue
 
         a_is_low = pair["product_a_id"] == low_id
@@ -1393,153 +1270,26 @@ async def run_duplicate_scan(
         "total_pairs": len(pairs),
         "created": created,
         "skipped_existing": skipped_existing,
-    }
-
-
-@router.get("/dispensaries/potential-duplicates")
-async def get_duplicate_dispensaries(
-    db: Session = Depends(get_db),
-    threshold: float = Query(80.0, ge=50.0, le=99.0),
-):
-    """
-    Detect dispensary records that are likely duplicates of each other by fuzzy-
-    matching their names. Returns groups of 2+ dispensaries whose names score
-    above `threshold` (default 80%) similarity.
-
-    Each group contains a 'canonical' dispensary (highest product count) and a
-    list of likely-duplicate records. Use POST /dispensaries/merge to consolidate
-    them.
-    """
-    from rapidfuzz import fuzz
-
-    # Load all dispensaries
-    dispensaries = db.query(Dispensary).all()
-
-    # Count master products per dispensary (via Price → variant → master)
-    from collections import defaultdict
-    from sqlalchemy.orm import aliased
-
-    VariantAlias = aliased(Product)
-    disp_product_counts: dict = defaultdict(int)
-    count_rows = (
-        db.query(Price.dispensary_id, func.count(func.distinct(VariantAlias.master_product_id)))
-        .join(VariantAlias, VariantAlias.id == Price.product_id)
-        .filter(VariantAlias.master_product_id.isnot(None))
-        .group_by(Price.dispensary_id)
-        .all()
-    )
-    for did, cnt in count_rows:
-        disp_product_counts[did] = cnt
-
-    disp_list = [
-        {"id": d.id, "name": d.name, "location": d.location or "", "product_count": disp_product_counts[d.id]}
-        for d in dispensaries
-    ]
-
-    # Pairwise fuzzy name matching — group clusters
-    n = len(disp_list)
-    visited: set = set()
-    groups = []
-
-    for i in range(n):
-        if disp_list[i]["id"] in visited:
-            continue
-        cluster = [disp_list[i]]
-        visited.add(disp_list[i]["id"])
-        for j in range(i + 1, n):
-            if disp_list[j]["id"] in visited:
-                continue
-            score = fuzz.token_sort_ratio(disp_list[i]["name"], disp_list[j]["name"])
-            if score >= threshold:
-                cluster.append(disp_list[j])
-                visited.add(disp_list[j]["id"])
-        if len(cluster) >= 2:
-            # Sort so the entry with the most products is the canonical choice
-            cluster.sort(key=lambda x: x["product_count"], reverse=True)
-            groups.append({
-                "canonical": cluster[0],
-                "duplicates": cluster[1:],
-            })
-
-    return {"groups": groups, "total": len(groups)}
-
-
-class DispensaryMergeRequest(BaseModel):
-    """Request body for merging duplicate dispensary records."""
-    source_ids: List[str]
-    target_id: str
-
-
-@router.post("/dispensaries/merge")
-async def merge_dispensaries(
-    body: DispensaryMergeRequest,
-    db: Session = Depends(get_db),
-):
-    """
-    Merge one or more source dispensary records into a target dispensary.
-
-    Reassigns all Price and ScraperRun rows from the source dispensaries to the
-    target, then deletes the now-empty source records. This is safe to run
-    multiple times; re-running after a partial failure will pick up where it
-    left off.
-    """
-    target = db.query(Dispensary).filter(Dispensary.id == body.target_id).first()
-    if not target:
-        raise HTTPException(status_code=404, detail=f"Target dispensary '{body.target_id}' not found")
-
-    results = []
-    for source_id in body.source_ids:
-        if source_id == body.target_id:
-            results.append({"source_id": source_id, "skipped": True, "reason": "same as target"})
-            continue
-
-        source = db.query(Dispensary).filter(Dispensary.id == source_id).first()
-        if not source:
-            results.append({"source_id": source_id, "skipped": True, "reason": "not found"})
-            continue
-
-        # Reassign prices
-        prices_updated = (
-            db.query(Price)
-            .filter(Price.dispensary_id == source_id)
-            .update({"dispensary_id": body.target_id}, synchronize_session=False)
-        )
-
-        # Reassign scraper run logs
-        runs_updated = (
-            db.query(ScraperRun)
-            .filter(ScraperRun.dispensary_id == source_id)
-            .update({"dispensary_id": body.target_id}, synchronize_session=False)
-        )
-
-        db.delete(source)
-        results.append({
-            "source_id": source_id,
-            "source_name": source.name,
-            "skipped": False,
-            "prices_reassigned": prices_updated,
-            "runs_reassigned": runs_updated,
-        })
-
-    db.commit()
-    return {
-        "target_id": body.target_id,
-        "target_name": target.name,
-        "results": results,
+        "remaining": remaining,
     }
 
 
 @router.get("/dashboard")
 async def get_admin_dashboard(db: Session = Depends(get_db)):
     """Get admin dashboard summary."""
-    pending_flags = ScraperFlagProcessor.get_flag_count(db, "pending")
-    total_products = db.query(Product).filter(Product.is_master.is_(True)).count()
-    total_prices = db.query(Price).count()
-    outliers = OutlierDetector.get_all_outliers(db, limit=100)
-    high_severity = len([o for o in outliers if o["severity"] == "high"])
+    Variant = aliased(Product)
+    in_stock = (
+        db.query(Product.is_active, func.count(distinct(Product.id)))
+        .join(Variant, Variant.master_product_id == Product.id)
+        .join(Price, Price.product_id == Variant.id)
+        .filter(Product.is_master.is_(True), Price.in_stock.is_(True))
+        .group_by(Product.is_active)
+        .all()
+    )
+    counts = {bool(is_active): count for is_active, count in in_stock}
 
     return {
-        "flags": {"pending": pending_flags},
-        "products": {"total_master": total_products, "total_prices": total_prices},
-        "quality": {"outliers_total": len(outliers), "outliers_high_severity": high_severity},
+        "flags": {"pending": ScraperFlagProcessor.get_flag_count(db, "pending")},
+        "products": {"in_stock": counts.get(True, 0), "hidden_in_stock": counts.get(False, 0)},
+        "prices": {"suspicious": len(find_suspicious_prices(db))},
     }

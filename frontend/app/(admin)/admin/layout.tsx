@@ -5,11 +5,9 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 const tabs = [
-  { href: '/admin', label: 'Dashboard' },
-  { href: '/admin/cleanup', label: 'Cleanup Queue' },
-  { href: '/admin/scrapers', label: 'Scrapers' },
-  { href: '/admin/quality', label: 'Data Quality' },
-  { href: '/admin/scraper-insights', label: 'Scraper Insights' },
+  { href: '/admin', label: 'Overview' },
+  { href: '/admin/cleanup', label: 'Review' },
+  { href: '/admin/scrapers', label: 'Stores' },
 ]
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

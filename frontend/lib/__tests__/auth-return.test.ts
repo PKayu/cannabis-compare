@@ -1,4 +1,4 @@
-import { loginUrlFor, sanitizeReturnUrl } from '../auth-return'
+import { loginUrlFor, sanitizeReturnUrl, signInHrefFrom } from '../auth-return'
 
 describe('authentication return paths', () => {
   it('keeps same-origin relative paths with query and hash state', () => {
@@ -20,4 +20,15 @@ describe('authentication return paths', () => {
   it('creates an encoded login URL from a safe return path', () => {
     expect(loginUrlFor('/watchlist?from=nav')).toBe('/auth/login?returnUrl=%2Fwatchlist%3Ffrom%3Dnav')
   })
+
+  it('sends a menu sign-in back to the page it was opened from', () => {
+    expect(signInHrefFrom('/admin/cleanup')).toBe('/auth/login?returnUrl=%2Fadmin%2Fcleanup')
+  })
+
+  it.each([['/'], ['/auth/login'], ['/auth/callback'], [null]])(
+    'needs no return address from %s',
+    (pathname) => {
+      expect(signInHrefFrom(pathname)).toBe('/auth/login')
+    },
+  )
 })

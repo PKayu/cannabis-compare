@@ -192,10 +192,15 @@ _allowed_origins = (
     if _env_origins
     else _default_origins
 )
+# Optional pattern for preview deployments whose address changes on every push,
+# for example ALLOWED_ORIGIN_REGEX=https://cannabis-compare-[a-z0-9-]+-flamango\.vercel\.app
+# Only set this on a backend that serves previews; keep it unset in production.
+_allowed_origin_regex = _os.getenv("ALLOWED_ORIGIN_REGEX", "").strip() or None
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=_allowed_origin_regex,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],

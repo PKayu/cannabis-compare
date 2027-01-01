@@ -20,3 +20,12 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
 export function loginUrlFor(returnUrl: string): string {
   return `/auth/login?returnUrl=${encodeURIComponent(sanitizeReturnUrl(returnUrl))}`
 }
+
+/**
+ * Sign-in link for a page's menu: comes back to the same page afterwards.
+ * The home page and the sign-in pages themselves need no return address.
+ */
+export function signInHrefFrom(pathname: string | null | undefined): string {
+  if (!pathname || pathname === '/' || pathname.startsWith('/auth')) return '/auth/login'
+  return loginUrlFor(pathname)
+}

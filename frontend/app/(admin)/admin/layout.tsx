@@ -3,6 +3,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import AdminGuard from '@/components/admin/AdminGuard'
 
 const tabs = [
   { href: '/admin', label: 'Overview' },
@@ -11,6 +12,14 @@ const tabs = [
 ]
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminGuard>
+      <AdminShell>{children}</AdminShell>
+    </AdminGuard>
+  )
+}
+
+function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
 
   return (

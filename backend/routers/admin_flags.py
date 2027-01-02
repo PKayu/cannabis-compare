@@ -188,6 +188,8 @@ class CleanAndActivateRequest(BaseModel):
     weight: Optional[str] = None
     price: Optional[float] = None
     issue_tags: Optional[List[str]] = None
+    # Other products from GET /flags/{id}/bulk-matches to fix the same way
+    also_fix_product_ids: Optional[List[str]] = None
 
 
 class DeleteFlaggedProductRequest(BaseModel):
@@ -543,6 +545,28 @@ async def dismiss_flag(
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.get("/flags/{flag_id}/bulk-matches")
+async def get_bulk_fix_matches(
+    flag_id: str,
+    name: Optional[str] = Query(None, max_length=500),
+    brand_name: Optional[str] = Query(None, max_length=200),
+    db: Session = Depends(get_db),
+):
+    """Other products the same brand or name fix would also change.
+
+    Brand: products still on the same unknown brand whose name starts with
+    the new brand. Name: products with the same old name. Nothing is saved.
+    """
+    try:
+        matches = ScraperFlagProcessor.find_bulk_matches_for_flag(
+            db=db, flag_id=flag_id, name=name, brand_name=brand_name,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    ids = {m["product_id"] for m in matches["brand"]} | {m["product_id"] for m in matches["name"]}
+    return {**matches, "total": len(ids)}
+
+
 @router.post("/flags/clean/{flag_id}")
 async def clean_and_activate_flag(
     flag_id: str,
@@ -550,12 +574,17 @@ async def clean_and_activate_flag(
     db: Session = Depends(get_db),
     admin_id: str = Depends(verify_admin_id)
 ):
-    """Clean up a data_cleanup flag: apply edits and activate the product."""
+    """Clean up a data_cleanup flag: apply edits and activate the product.
+
+    With also_fix_product_ids, the same brand/name fix is applied to those
+    products too (only ones the bulk-matches rules allow).
+    """
     try:
-        product_id = ScraperFlagProcessor.clean_and_activate(
+        result = ScraperFlagProcessor.clean_and_activate_with_matches(
             db=db,
             flag_id=flag_id,
             admin_id=admin_id,
+            also_fix_product_ids=request.also_fix_product_ids,
             notes=request.notes or "",
             name=request.name,
             brand_name=request.brand_name,
@@ -566,7 +595,12 @@ async def clean_and_activate_flag(
             price=request.price,
             issue_tags=request.issue_tags,
         )
-        return {"status": "cleaned", "product_id": product_id}
+        return {
+            "status": "cleaned",
+            "product_id": result["product_id"],
+            "also_fixed": result["also_fixed"],
+            "skipped": result["skipped"],
+        }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

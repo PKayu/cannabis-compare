@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react'
 import { api } from '@/lib/api'
 import { useDebounce } from '@/lib/useDebounce'
 import { FlagCard } from './components/FlagCard'
+import { cleanedMessage } from './components/BulkFixPreview'
 import { useToast } from '@/components/Toast'
 import { DuplicatePairCard } from './components/DuplicatePairCard'
 import { FilterTabs, FilterTab, TAB_FILTERS } from './components/FilterTabs'
@@ -122,7 +123,13 @@ export default function CleanupQueuePage() {
 
   // --- Data cleanup handlers ---
 
-  const handleCleanAndActivate = async (flagId: string, edits: Partial<EditableFields>, notes?: string, issueTags?: string[]) => {
+  const handleCleanAndActivate = async (
+    flagId: string,
+    edits: Partial<EditableFields>,
+    notes?: string,
+    issueTags?: string[],
+    alsoFixProductIds?: string[],
+  ) => {
     try {
       const data: Record<string, unknown> = { notes: notes || '' }
       if (edits.name) data.name = edits.name
@@ -133,13 +140,13 @@ export default function CleanupQueuePage() {
       if (edits.weight) data.weight = edits.weight
       if (edits.price) data.price = edits.price
       if (issueTags && issueTags.length > 0) data.issue_tags = issueTags
-      await api.admin.flags.clean(flagId, data)
-      removeFlags([flagId])
-      showToast(
-        `Saved${edits.name ? ` "${edits.name}"` : ''} and made it visible to shoppers. Only this product changed.`,
-        'success',
-        5000,
-      )
+      if (alsoFixProductIds && alsoFixProductIds.length > 0) data.also_fix_product_ids = alsoFixProductIds
+      const res = await api.admin.flags.clean(flagId, data)
+      const alsoFixed: { flag_id: string | null; flag_resolved: boolean }[] = res.data?.also_fixed || []
+      // Flags resolved along with this one leave the list too
+      const resolvedIds = alsoFixed.filter(f => f.flag_resolved && f.flag_id).map(f => f.flag_id as string)
+      removeFlags([flagId, ...resolvedIds])
+      showToast(cleanedMessage(edits.name, alsoFixed.length, resolvedIds.length), 'success', alsoFixed.length ? 7000 : 5000)
     } catch (err) {
       console.error('Failed to clean and activate:', err)
       const message = `Not saved: ${actionError(err)}`

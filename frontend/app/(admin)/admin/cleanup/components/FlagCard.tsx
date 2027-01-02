@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { ScraperFlag, EditableFields } from '../hooks/useCleanupSession'
 import { CompareField } from './CompareField'
+import { BulkFixPreview } from './BulkFixPreview'
 
 const CATEGORY_OPTIONS = [
   'flower', 'vape', 'concentrate', 'edible',
@@ -84,7 +85,13 @@ interface FlagCardProps {
   tabMode: FlagCardTabMode
   onToggleSelect?: (flagId: string) => void
   onDismiss: (flagId: string, notes?: string, issueTags?: string[]) => Promise<void>
-  onCleanAndActivate?: (flagId: string, edits: Partial<EditableFields>, notes?: string, issueTags?: string[]) => Promise<void>
+  onCleanAndActivate?: (
+    flagId: string,
+    edits: Partial<EditableFields>,
+    notes?: string,
+    issueTags?: string[],
+    alsoFixProductIds?: string[],
+  ) => Promise<void>
   onDeleteProduct?: (flagId: string, notes?: string) => Promise<void>
   onRejectAutoMerge?: (flagId: string, notes?: string) => Promise<void>
 }
@@ -101,6 +108,8 @@ export function FlagCard({ flag, selected, tabMode, onToggleSelect, onDismiss, o
   const [showNotes, setShowNotes] = useState(false)
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
+  // Other products ticked in the bulk-fix preview
+  const [alsoFixIds, setAlsoFixIds] = useState<string[]>([])
   const categoryRef = useRef<HTMLSelectElement>(null)
 
   // Initialize edit values from flag data
@@ -139,7 +148,8 @@ export function FlagCard({ flag, selected, tabMode, onToggleSelect, onDismiss, o
         flag.id,
         editValues as Partial<EditableFields>,
         notes || undefined,
-        activeTags.length > 0 ? activeTags : undefined
+        activeTags.length > 0 ? activeTags : undefined,
+        alsoFixIds.length > 0 ? alsoFixIds : undefined,
       )
     } finally {
       setLoading(false)
@@ -518,6 +528,18 @@ export function FlagCard({ flag, selected, tabMode, onToggleSelect, onDismiss, o
             placeholder="Add notes about this decision..."
           />
         </div>
+      )}
+
+      {/* Other products with the same bad brand or name */}
+      {tabMode === 'data_cleanup' && flag.flag_type === 'data_cleanup' && (
+        <BulkFixPreview
+          flagId={flag.id}
+          name={editValues.name || ''}
+          brandName={editValues.brand_name || ''}
+          originalName={flag.original_name || ''}
+          originalBrand={flag.brand_name || ''}
+          onSelectionChange={setAlsoFixIds}
+        />
       )}
 
       {/* Action Buttons — rendered by tab */}

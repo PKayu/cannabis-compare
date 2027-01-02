@@ -42,6 +42,19 @@ def _build_corrections(flag, overrides: Dict) -> Optional[Dict]:
     return corrections if corrections else None
 
 
+def _edited_name(flag, name: Optional[str]) -> Optional[str]:
+    """The name the admin typed, or None if they left the scraped name as is.
+
+    The Review card always sends the name field, so an untouched field must
+    not count as a rename of other products.
+    """
+    if not name or not name.strip():
+        return None
+    if " ".join(name.split()).lower() == " ".join((flag.original_name or "").split()).lower():
+        return None
+    return name
+
+
 class ScraperFlagProcessor:
     """Handles admin approval/rejection/dismissal of flagged products"""
 
@@ -717,6 +730,9 @@ class ScraperFlagProcessor:
             if not existing_brand or existing_brand.name.lower() != brand_name.lower():
                 from services.normalization.scorer import ConfidenceScorer
                 product.brand_id = ConfidenceScorer._get_or_create_brand(db, brand_name)
+                # Sizes carry their own brand; keep them on the parent's
+                for variant in product.variants:
+                    variant.brand_id = product.brand_id
 
         # Handle weight change on variants
         if weight is not None:
@@ -756,6 +772,157 @@ class ScraperFlagProcessor:
         )
 
         return product.id
+
+    @staticmethod
+    def find_bulk_matches_for_flag(
+        db: Session,
+        flag_id: str,
+        name: Optional[str] = None,
+        brand_name: Optional[str] = None,
+    ) -> dict:
+        """
+        Preview which other products the same brand/name fix would change.
+
+        Returns {"brand": [...], "name": [...]} as find_bulk_fix_matches does.
+        """
+        from models import ScraperFlag, Product
+        from services.normalization.bulk_fix import find_bulk_fix_matches
+
+        flag = db.query(ScraperFlag).filter(ScraperFlag.id == flag_id).first()
+        if not flag:
+            raise ValueError(f"ScraperFlag not found: {flag_id}")
+        if flag.flag_type != "data_cleanup" or not flag.matched_product_id:
+            return {"brand": [], "name": []}
+        product = db.query(Product).filter(Product.id == flag.matched_product_id).first()
+        return find_bulk_fix_matches(
+            db, product,
+            brand_name=brand_name,
+            old_name=product.name if product else flag.original_name,
+            new_name=_edited_name(flag, name),
+        )
+
+    @staticmethod
+    def clean_and_activate_with_matches(
+        db: Session,
+        flag_id: str,
+        admin_id: str,
+        also_fix_product_ids: Optional[List[str]] = None,
+        **edits,
+    ) -> dict:
+        """
+        clean_and_activate, plus the same brand/name fix on the other
+        products the admin ticked from the preview.
+
+        Every requested id is checked against the server's own match list,
+        so a fix only lands where the matching rules allow it. Products that
+        were waiting in the review list get their flag resolved and go live.
+        All changes are saved together.
+
+        Returns:
+            {"product_id": str, "also_fixed": [{product_id, name, changes,
+             flag_resolved}], "skipped": [ids not in the match list]}
+        """
+        from models import ScraperFlag, Product
+        from services.normalization.bulk_fix import find_bulk_fix_matches
+
+        requested = list(dict.fromkeys(also_fix_product_ids or []))
+        also_fixed: List[dict] = []
+        skipped: List[str] = []
+
+        if requested:
+            flag = db.query(ScraperFlag).filter(ScraperFlag.id == flag_id).first()
+            if not flag:
+                raise ValueError(f"ScraperFlag not found: {flag_id}")
+            if flag.status != "pending":
+                raise ValueError(f"Flag already resolved with status: {flag.status}")
+            if flag.flag_type != "data_cleanup" or not flag.matched_product_id:
+                raise ValueError(f"Flag {flag_id} is not a data_cleanup flag with a product")
+            product = db.query(Product).filter(Product.id == flag.matched_product_id).first()
+            if not product:
+                raise ValueError(f"Linked product not found: {flag.matched_product_id}")
+
+            brand_name = edits.get("brand_name")
+            new_name = _edited_name(flag, edits.get("name"))
+            old_name = product.name
+
+            # Match BEFORE this product's own brand changes
+            matches = find_bulk_fix_matches(
+                db, product, brand_name=brand_name, old_name=old_name, new_name=new_name,
+            )
+            brand_ids = {m["product_id"] for m in matches["brand"]}
+            name_ids = {m["product_id"] for m in matches["name"]}
+
+            new_brand_id = None
+            if brand_ids & set(requested):
+                from services.normalization.scorer import ConfidenceScorer
+                new_brand_id = ConfidenceScorer._get_or_create_brand(db, brand_name)
+
+            for pid in requested:
+                if pid not in brand_ids and pid not in name_ids:
+                    skipped.append(pid)
+                    continue
+                other = db.query(Product).filter(Product.id == pid).first()
+                if not other:
+                    skipped.append(pid)
+                    continue
+
+                changes = {}
+                if pid in brand_ids and new_brand_id and other.brand_id != new_brand_id:
+                    changes["brand_name"] = {
+                        "from": other.brand.name if other.brand else None,
+                        "to": brand_name,
+                    }
+                    other.brand_id = new_brand_id
+                    for variant in other.variants:
+                        variant.brand_id = new_brand_id
+                if pid in name_ids and other.name != new_name:
+                    changes["name"] = {"from": other.name, "to": new_name}
+                    other.name = new_name
+                    for variant in other.variants:
+                        variant.name = new_name
+
+                # Resolve the product's own waiting cleanup flag, if any
+                flag_resolved = False
+                other_flag = (
+                    db.query(ScraperFlag)
+                    .filter(
+                        ScraperFlag.matched_product_id == pid,
+                        ScraperFlag.flag_type == "data_cleanup",
+                        ScraperFlag.status == "pending",
+                    )
+                    .first()
+                )
+                if other_flag:
+                    other_flag.status = "cleaned"
+                    other_flag.resolved_by = admin_id
+                    other_flag.resolved_at = datetime.utcnow()
+                    other_flag.admin_notes = f"Fixed together with '{flag.original_name}'"
+                    if changes:
+                        other_flag.corrections = {
+                            k: {"from": v["from"], "to": v["to"]} for k, v in changes.items()
+                        }
+                    other.is_active = True
+                    flag_resolved = True
+
+                also_fixed.append({
+                    "product_id": pid,
+                    "name": other.name,
+                    "changes": sorted(changes.keys()),
+                    "flag_resolved": flag_resolved,
+                    "flag_id": other_flag.id if other_flag else None,
+                })
+
+        # Saves this product and everything above in one commit
+        product_id = ScraperFlagProcessor.clean_and_activate(
+            db=db, flag_id=flag_id, admin_id=admin_id, **edits,
+        )
+
+        if also_fixed:
+            logger.info(
+                f"Bulk fix with flag {flag_id}: also fixed {len(also_fixed)} product(s) "
+                f"by admin {admin_id}"
+            )
+        return {"product_id": product_id, "also_fixed": also_fixed, "skipped": skipped}
 
     @staticmethod
     def delete_flagged_product(

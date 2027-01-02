@@ -180,7 +180,11 @@ export const api = {
         notes?: string; name?: string; brand_name?: string; product_type?: string;
         thc_percentage?: number | null; cbd_percentage?: number | null;
         weight?: string; price?: number | null; issue_tags?: string[];
+        also_fix_product_ids?: string[];
       }) => apiClient.post(`/api/admin/flags/clean/${flagId}`, data || {}),
+      // Other products the same brand or name fix would also change (saves nothing)
+      bulkMatches: (flagId: string, params: { name?: string; brand_name?: string }) =>
+        apiClient.get(`/api/admin/flags/${flagId}/bulk-matches`, { params }),
       deleteProduct: (flagId: string, data?: { notes?: string }) =>
         apiClient.post(`/api/admin/flags/delete-product/${flagId}`, data || {}),
       rejectAutoMerge: (flagId: string, data?: { notes?: string }) =>

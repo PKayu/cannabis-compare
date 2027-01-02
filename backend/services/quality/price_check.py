@@ -5,7 +5,7 @@ from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session, aliased
 
-from models import Dispensary, Price, Product, ScraperFlag
+from models import Brand, Dispensary, Price, Product, ScraperFlag
 
 # A price an admin checked and kept is recorded as a resolved flag of this
 # type, with the lowest and highest price it was checked at. The size drops off
@@ -97,11 +97,19 @@ def mark_price_correct(db: Session, variant_id: str, admin_id: str) -> Optional[
     found = next((s for s in find_suspicious_prices(db) if s["variant_id"] == variant_id), None)
     if not found:
         return None
+    brand = (
+        db.query(Brand.name)
+        .join(Product, Product.brand_id == Brand.id)
+        .filter(Product.id == variant_id)
+        .scalar()
+    )
     db.add(ScraperFlag(
         flag_type=PRICE_CHECK_FLAG,
         status="dismissed",
         original_name=found["product_name"],
         original_weight=found["weight"],
+        brand_name=brand or "",
+        confidence_score=1.0,
         matched_product_id=variant_id,
         corrections={"lowest": found["lowest"]["price"], "highest": found["highest"]["price"]},
         admin_notes="Prices checked and correct",

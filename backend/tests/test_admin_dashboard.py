@@ -1,5 +1,6 @@
 """Tests for the admin dashboard endpoints and undoing wrong automatic matches."""
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +16,10 @@ from services.scrapers.base_scraper import ScrapedProduct
 @pytest.fixture
 def admin(client, test_app, monkeypatch):
     """An API client signed in as an admin."""
-    monkeypatch.setitem(test_app.dependency_overrides, verify_admin, lambda: "admin-1")
+    # A stand-in for the signed-in admin User, as verify_admin returns it
+    monkeypatch.setitem(
+        test_app.dependency_overrides, verify_admin, lambda: SimpleNamespace(id="admin-1", is_admin=True)
+    )
     return client
 
 
@@ -89,6 +93,64 @@ def test_price_check_ignores_other_sizes_sold_out_and_hidden(db_session, stores)
     _listing(db_session, hidden, stores[0], 10)
     _listing(db_session, hidden, stores[1], 90)
     assert find_suspicious_prices(db_session) == []
+
+
+def test_a_checked_price_leaves_the_list_until_it_changes(admin, db_session, stores) -> None:
+    parent = _product(db_session, "Blue Dream")
+    _listing(db_session, parent, stores[0], 20)
+    high = _listing(db_session, parent, stores[1], 60)
+    [found] = admin.get("/api/admin/price-check").json()
+
+    response = admin.post(f"/api/admin/price-check/{found['variant_id']}/correct")
+    assert response.status_code == 200
+    assert admin.get("/api/admin/price-check").json() == []
+    assert admin.get("/api/admin/dashboard").json()["prices"]["suspicious"] == 0
+    checked = db_session.query(ScraperFlag).filter(ScraperFlag.flag_type == "price_check").one()
+    assert (checked.status, checked.resolved_by) == ("dismissed", "admin-1")
+
+    high.amount = 75
+    db_session.commit()
+    [again] = admin.get("/api/admin/price-check").json()
+    assert again["highest"]["price"] == 75
+
+
+def test_marking_a_size_not_on_the_price_check_is_refused(admin, db_session, stores) -> None:
+    assert admin.post("/api/admin/price-check/missing/correct").status_code == 404
+
+
+# --- Cleaning up a flagged product ---
+
+def _dirty(db, stores) -> tuple[Product, ScraperFlag]:
+    """A hidden product with a bad brand, waiting for cleanup."""
+    parent = _product(db, "Blue Dream 3.5g", brand="N/A", active=False)
+    _listing(db, parent, stores[0], 40)
+    flag = ScraperFlag(
+        original_name="Blue Dream 3.5g", brand_name="N/A", original_category="flower",
+        dispensary_id=stores[0].id, matched_product_id=parent.id,
+        confidence_score=0.0, status="pending", flag_type="data_cleanup",
+    )
+    db.add(flag)
+    db.commit()
+    return parent, flag
+
+
+def test_save_and_activate_saves_the_edits_and_resolves_the_flag(admin, db_session, stores) -> None:
+    parent, flag = _dirty(db_session, stores)
+    response = admin.post(
+        f"/api/admin/flags/clean/{flag.id}", json={"name": "Blue Dream", "brand_name": "Tryke"}
+    )
+    assert response.status_code == 200
+    db_session.refresh(parent)
+    db_session.refresh(flag)
+    assert (parent.name, parent.brand.name, parent.is_active) == ("Blue Dream", "Tryke", True)
+    assert (flag.status, flag.resolved_by) == ("cleaned", "admin-1")
+
+
+def test_keeping_an_automatic_match_resolves_it(admin, db_session, stores) -> None:
+    _, _, _, flag = _matched(db_session, stores)
+    assert admin.post(f"/api/admin/flags/dismiss/{flag.id}", json={}).status_code == 200
+    db_session.refresh(flag)
+    assert (flag.status, flag.resolved_by) == ("dismissed", "admin-1")
 
 
 # --- Undoing an automatic match ---

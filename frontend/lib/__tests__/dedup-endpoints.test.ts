@@ -119,3 +119,21 @@ describe('useDebounce', () => {
     expect(result.current).toBe('abc')
   })
 })
+
+describe('Price check endpoints', () => {
+  let mock: MockAdapter
+
+  beforeEach(() => {
+    mock = new MockAdapter(apiClient)
+  })
+
+  afterEach(() => {
+    mock.restore()
+  })
+
+  it('marks a checked size as correct', async () => {
+    mock.onPost('/api/admin/price-check/variant-1/correct').reply(200, { status: 'correct' })
+    const res = await api.admin.quality.markPriceCorrect('variant-1')
+    expect(res.data.status).toBe('correct')
+  })
+})

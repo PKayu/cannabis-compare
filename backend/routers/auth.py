@@ -155,6 +155,15 @@ async def verify_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
+async def verify_admin_id(admin: User = Depends(verify_admin)) -> str:
+    """Dependency that requires an admin and gives that admin's user id.
+
+    Flag actions record who resolved a flag as a plain id; passing the whole
+    User made the database write fail, so every review action returned an error.
+    """
+    return str(admin.id)
+
+
 # Endpoints
 @router.post("/register", response_model=TokenResponse)
 @_limiter.limit("5/minute")

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react'
 import { api } from '@/lib/api'
 import { useDebounce } from '@/lib/useDebounce'
 import { FlagCard } from './components/FlagCard'
+import { useToast } from '@/components/Toast'
 import { DuplicatePairCard } from './components/DuplicatePairCard'
 import { FilterTabs, FilterTab, TAB_FILTERS } from './components/FilterTabs'
 import { AdvancedFilters } from './components/AdvancedFilters'
@@ -18,6 +19,7 @@ function pairNameKey(a: string, b: string): string {
 }
 
 export default function CleanupQueuePage() {
+  const { showToast } = useToast()
   // List view state
   const [listFlags, setListFlags] = useState<ScraperFlag[]>([])
   const [listStats, setListStats] = useState<FlagStats | null>(null)
@@ -109,9 +111,12 @@ export default function CleanupQueuePage() {
       if (issueTags && issueTags.length > 0) data.issue_tags = issueTags
       await api.admin.flags.dismiss(flagId, data)
       removeFlags([flagId])
+      showToast('Kept as is and removed from the list.', 'success')
     } catch (err) {
       console.error('Failed to dismiss:', err)
-      setListError('Failed to dismiss flag')
+      const message = `Not saved: ${actionError(err)}`
+      setListError(message)
+      showToast(message, 'info', 6000)
     }
   }
 
@@ -130,9 +135,16 @@ export default function CleanupQueuePage() {
       if (issueTags && issueTags.length > 0) data.issue_tags = issueTags
       await api.admin.flags.clean(flagId, data)
       removeFlags([flagId])
+      showToast(
+        `Saved${edits.name ? ` "${edits.name}"` : ''} and made it visible to shoppers. Only this product changed.`,
+        'success',
+        5000,
+      )
     } catch (err) {
       console.error('Failed to clean and activate:', err)
-      setListError('Failed to clean and activate product')
+      const message = `Not saved: ${actionError(err)}`
+      setListError(message)
+      showToast(message, 'info', 6000)
     }
   }
 
@@ -140,9 +152,12 @@ export default function CleanupQueuePage() {
     try {
       await api.admin.flags.deleteProduct(flagId, { notes: notes || '' })
       removeFlags([flagId])
+      showToast('Product deleted.', 'success')
     } catch (err) {
       console.error('Failed to delete product:', err)
-      setListError('Failed to delete product')
+      const message = `Not deleted: ${actionError(err)}`
+      setListError(message)
+      showToast(message, 'info', 6000)
     }
   }
 
@@ -498,4 +513,12 @@ export default function CleanupQueuePage() {
       )}
     </div>
   )
+}
+
+/** A short reason an admin action failed, from the server when it gave one */
+function actionError(err: any): string {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  if (!err?.response) return 'the server could not be reached. Try again.'
+  return `the server answered with an error (${err.response.status}). Try again.`
 }

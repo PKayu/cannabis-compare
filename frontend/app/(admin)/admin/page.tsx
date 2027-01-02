@@ -20,6 +20,7 @@ interface StorePrice {
 }
 
 interface SuspiciousPrice {
+  variant_id: string
   product_id: string
   product_name: string
   weight: string | null
@@ -43,6 +44,23 @@ export default function AdminOverviewPage() {
   const [coverage, setCoverage] = useState<Coverage | null>(null)
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [checking, setChecking] = useState<string | null>(null)
+  const [checkError, setCheckError] = useState<string | null>(null)
+
+  // Prices an admin confirmed leave the list until one of them changes
+  const markCorrect = async (variantId: string) => {
+    setChecking(variantId)
+    setCheckError(null)
+    try {
+      await api.admin.quality.markPriceCorrect(variantId)
+      setPrices((rows) => rows?.filter((row) => row.variant_id !== variantId) ?? rows)
+      setDashboard((d) => d && { ...d, prices: { suspicious: Math.max(0, d.prices.suspicious - 1) } })
+    } catch (error: any) {
+      setCheckError(error?.response?.data?.detail || 'That price could not be marked as correct. Try again.')
+    } finally {
+      setChecking(null)
+    }
+  }
 
   useEffect(() => {
     // One failing part must not hide the others
@@ -107,7 +125,9 @@ export default function AdminOverviewPage() {
           <h2 className="text-lg font-semibold text-gray-900 mb-1">Prices to check</h2>
           <p className="text-sm text-gray-500 mb-3">
             The same product and size, where one store charges at least twice as much as another. Often a wrong match or a misread price.
+            If the prices are right, mark them correct and they leave this list until one of them changes.
           </p>
+          {checkError && <p className="text-sm text-red-700 mb-3" role="alert">{checkError}</p>}
           {prices.length === 0 ? (
             <div className="bg-white rounded-lg border p-6 text-center text-gray-500">No suspicious prices.</div>
           ) : (
@@ -115,14 +135,14 @@ export default function AdminOverviewPage() {
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b">
                   <tr>
-                    {['Product', 'Size', 'Lowest', 'Highest', 'Difference'].map((h) => (
+                    {['Product', 'Size', 'Lowest', 'Highest', 'Difference', ''].map((h) => (
                       <th key={h} className="text-left px-4 py-2 font-medium text-gray-700">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {prices.map((p) => (
-                    <tr key={`${p.product_id}-${p.weight}`} className="hover:bg-gray-50">
+                    <tr key={p.variant_id} className="hover:bg-gray-50">
                       <td className="px-4 py-2">
                         <Link href={`/products/${p.product_id}`} className="font-medium text-cannabis-700 hover:underline">
                           {p.product_name}
@@ -132,6 +152,16 @@ export default function AdminOverviewPage() {
                       <td className="px-4 py-2"><StorePriceLink listing={p.lowest} /></td>
                       <td className="px-4 py-2"><StorePriceLink listing={p.highest} /></td>
                       <td className="px-4 py-2 font-medium">{p.ratio}x</td>
+                      <td className="px-4 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => markCorrect(p.variant_id)}
+                          disabled={checking === p.variant_id}
+                          className="whitespace-nowrap px-3 py-1 text-xs font-medium border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          {checking === p.variant_id ? 'Saving…' : 'Prices are correct'}
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

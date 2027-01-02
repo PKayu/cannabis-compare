@@ -94,13 +94,13 @@ def _product_pair_summary(db, product_id: str) -> Optional[dict]:
 from database import get_db
 from models import ScraperFlag, Product, Price, Brand, Dispensary, ScraperRun, User
 from services.normalization.flag_processor import ScraperFlagProcessor
-from services.quality.price_check import find_suspicious_prices
+from services.quality.price_check import find_suspicious_prices, mark_price_correct
 from services.admin.flag_analyzer import (
     compute_match_type,
     compute_data_quality,
     get_matched_product_dispensary_ids,
 )
-from routers.auth import verify_admin
+from routers.auth import verify_admin, verify_admin_id
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(verify_admin)])
 
@@ -469,7 +469,7 @@ async def approve_flag(
     flag_id: str,
     request: ApproveWithEditsRequest = Body(default=ApproveWithEditsRequest()),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Approve merging flagged product to matched product, with optional field edits."""
     try:
@@ -499,7 +499,7 @@ async def reject_flag(
     flag_id: str,
     request: RejectWithEditsRequest = Body(default=RejectWithEditsRequest()),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Reject flag and create new product, with optional field edits."""
     try:
@@ -527,7 +527,7 @@ async def dismiss_flag(
     flag_id: str,
     request: DismissRequest = Body(default=DismissRequest()),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Dismiss flag without creating any product. Kept for audit/analytics."""
     try:
@@ -548,7 +548,7 @@ async def clean_and_activate_flag(
     flag_id: str,
     request: CleanAndActivateRequest = Body(default=CleanAndActivateRequest()),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Clean up a data_cleanup flag: apply edits and activate the product."""
     try:
@@ -576,7 +576,7 @@ async def delete_flagged_product(
     flag_id: str,
     request: DeleteFlaggedProductRequest = Body(default=DeleteFlaggedProductRequest()),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Delete the product linked to a data_cleanup flag (garbage data)."""
     try:
@@ -596,7 +596,7 @@ async def merge_duplicate_flag(
     flag_id: str,
     request: MergeDuplicateRequest = Body(default=MergeDuplicateRequest(kept_product_id="")),
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """
     Resolve a same-dispensary duplicate flag by merging the loser into the winner.
@@ -634,7 +634,7 @@ async def reject_auto_merge(
     flag_id: str,
     request: RejectAutoMergeRequest,
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """
     Undo a wrong automatic match.
@@ -656,7 +656,7 @@ async def reject_auto_merge(
 async def bulk_action_flags(
     request: BulkActionRequest,
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """
     Approve, reject, or dismiss multiple flags at once.
@@ -745,7 +745,7 @@ async def bulk_action_flags(
 async def merge_products(
     request: MergeRequest,
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Merge source product into target product (target is kept)."""
     from services.product_merge import merge_product_pair
@@ -774,7 +774,7 @@ async def merge_products(
 async def merge_products_batch(
     request: MergeBatchRequest,
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """
     Merge multiple product pairs in one call, each with an explicit winner.
@@ -835,7 +835,7 @@ async def split_product(
     product_id: str,
     request: SplitRequest,
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin)
+    admin_id: str = Depends(verify_admin_id)
 ):
     """Create a new product by splitting from existing."""
     source = db.query(Product).filter(Product.id == product_id).first()
@@ -868,6 +868,19 @@ async def split_product(
 async def get_suspicious_prices(db: Session = Depends(get_db)):
     """Get product sizes that one store sells for at least double another's price."""
     return find_suspicious_prices(db)
+
+
+@router.post("/price-check/{variant_id}/correct")
+async def mark_suspicious_price_correct(
+    variant_id: str,
+    db: Session = Depends(get_db),
+    admin_id: str = Depends(verify_admin_id),
+):
+    """Mark a size's prices as checked and correct, so it leaves the price check."""
+    checked = mark_price_correct(db, variant_id, admin_id)
+    if checked is None:
+        raise HTTPException(status_code=404, detail="This size is no longer on the price check")
+    return {"status": "correct", "variant_id": variant_id, **checked}
 
 
 @router.get("/products/cross-dispensary")
@@ -1194,7 +1207,7 @@ def _compute_duplicate_pairs(db: Session) -> list:
 @router.post("/products/duplicate-scan")
 def run_duplicate_scan(
     db: Session = Depends(get_db),
-    admin_id: str = Depends(verify_admin),
+    admin_id: str = Depends(verify_admin_id),
     limit: int = Query(500, ge=1, le=1000),
 ):
     """

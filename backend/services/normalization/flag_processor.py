@@ -788,6 +788,12 @@ class ScraperFlagProcessor:
                 Product.id == flag.matched_product_id
             ).first()
             if product:
+                # Price checks kept on these sizes go with them
+                doomed = [v.id for v in product.variants] + [product.id]
+                db.query(ScraperFlag).filter(
+                    ScraperFlag.flag_type == "price_check",
+                    ScraperFlag.matched_product_id.in_(doomed),
+                ).delete(synchronize_session=False)
                 # Delete variants first
                 for variant in product.variants:
                     db.delete(variant)

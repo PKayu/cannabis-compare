@@ -200,6 +200,8 @@ export const api = {
     quality: {
       metrics: () => apiClient.get('/api/admin/scrapers/quality/metrics'),
       priceCheck: () => apiClient.get('/api/admin/price-check'),
+      markPriceCorrect: (variantId: string) =>
+        apiClient.post(`/api/admin/price-check/${encodeURIComponent(variantId)}/correct`),
       crossDispensaryProducts: (params?: { min_dispensaries?: number; limit?: number }) =>
         apiClient.get('/api/admin/products/cross-dispensary', { params }),
       dispensaryCoverage: () => apiClient.get('/api/admin/products/dispensary-coverage'),

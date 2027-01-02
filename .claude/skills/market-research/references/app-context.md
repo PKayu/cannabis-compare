@@ -36,11 +36,9 @@ Use this file to form gap-analysis recommendations that are specific and immedia
 
 | Page | Route | What it does |
 |------|-------|-------------|
-| Admin Dashboard | `/admin` | Overview |
-| Scraper Management | `/admin/scrapers` | Run, pause, schedule scrapers per dispensary |
-| Data Quality | `/admin/quality` | Cross-dispensary duplicate detection, orphan repair |
-| Cleanup Dashboard | `/admin/cleanup` | Data hygiene tools |
-| Scraper Insights | `/admin/scraper-insights` | Analytics on scraper run history |
+| Overview | `/admin` | Review queue, store state, suspicious prices, coverage |
+| Review | `/admin/cleanup` | Fix incomplete products, merge duplicates, separate wrong matches |
+| Stores | `/admin/scrapers` | Scraper state and history per dispensary |
 
 ---
 

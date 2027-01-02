@@ -1,12 +1,12 @@
 """
-Run every enabled scraper once, one after another, then exit.
+Run every enabled and scheduled scraper once, one after another, then exit.
 
 Used by .github/workflows/scrape.yml. Scrapers run sequentially on purpose:
 each one loads the product catalog up front to match against, so overlapping
 runs would create duplicate products.
 
 Usage:
-    python run_scheduled_scrapers.py                    # all enabled scrapers
+    python run_scheduled_scrapers.py                    # all scheduled scrapers
     python run_scheduled_scrapers.py wholesomeco bloc-st-george
 
 Environment:
@@ -36,7 +36,7 @@ def select_scrapers(requested: list[str], skip: str) -> list[str]:
     Decide which scraper IDs to run.
 
     Args:
-        requested: IDs given on the command line; empty means all enabled
+        requested: IDs given on the command line; empty means all scheduled
         skip: Comma-separated IDs to leave out, ignored when IDs are requested
 
     Returns:
@@ -51,7 +51,7 @@ def select_scrapers(requested: list[str], skip: str) -> list[str]:
         raise ValueError(f"Unknown scraper IDs: {', '.join(unknown)}")
     if requested:
         return requested
-    return [c.id for c in ScraperRegistry.get_enabled() if c.id not in skipped]
+    return [c.id for c in ScraperRegistry.get_enabled() if c.scheduled and c.id not in skipped]
 
 
 async def run_one(scraper_id: str, timeout: float = SCRAPER_TIMEOUT_SECONDS) -> dict:

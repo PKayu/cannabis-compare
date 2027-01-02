@@ -210,17 +210,15 @@ Frontend Display Results
 - `GET /api/dispensaries/{id}` - Get dispensary details
 
 ### Admin Scraper Routes (Implemented)
-- `POST /api/admin/scrapers/run/{scraper_id}` - Trigger scraper run (async/background -- returns `{"status": "started"}` immediately; poll `/runs` for progress)
+- `POST /api/admin/scrapers/run/{scraper_id}` - Trigger scraper run on a server with browsers; the live API answers 409 (async/background -- returns `{"status": "started"}` immediately; poll `/runs` for progress)
 - `GET /api/admin/scrapers/runs` - Paginated run history with scraper_id/status filters
-- `GET /api/admin/scrapers/health` - 7-day health metrics per scraper
-- `GET /api/admin/scrapers/scheduler/status` - Scheduler state and job list
-- `POST /api/admin/scrapers/scheduler/pause/{scraper_id}` - Pause scheduled scraper
-- `POST /api/admin/scrapers/scheduler/resume/{scraper_id}` - Resume scheduled scraper
-- `GET /api/admin/scrapers/quality/metrics` - Data completeness metrics
-- `GET /api/admin/scrapers/dispensaries/freshness` - Data freshness per dispensary
+- `GET /api/admin/scrapers/health` - State (healthy, failed, late, off) and 7-day metrics per scraper
+- `GET /api/admin/scrapers/quality/metrics` - What is missing from in-stock products
 
 ### Admin Flag Routes (Implemented)
-- `GET /api/admin/flags/pending` - Get pending ScraperFlags for review
+- `GET /api/admin/flags/pending` - Get pending ScraperFlags for review (`status=auto_merged` for automatic matches)
+- `POST /api/admin/flags/reject-auto-merge/{flag_id}` - Undo a wrong automatic match
+- `GET /api/admin/price-check` - Sizes one store sells for at least double another's price
 - `GET /api/admin/flags/stats` - Flag statistics (pending/approved/rejected)
 - `GET /api/admin/flags/{flag_id}` - Get specific flag detail
 - `POST /api/admin/flags/approve/{flag_id}` - Approve merge of flagged product

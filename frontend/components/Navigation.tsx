@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { useAuth } from '@/lib/AuthContext'
 import CannabisLeaf from '@/components/CannabisLeaf'
 import PublicNavigation from '@/components/bloom/PublicNavigation'
+import { signInHrefFrom } from '@/lib/auth-return'
 
 export default function Navigation() {
   const pathname = usePathname()
@@ -80,7 +81,7 @@ export default function Navigation() {
               </Link>
             ) : (
               <Link
-                href="/auth/login"
+                href={signInHrefFrom(pathname)}
                 className="btn-groovy-teal text-sm px-4 py-2"
               >
                 Login
@@ -119,7 +120,7 @@ export default function Navigation() {
             )}
             {!authLoading && (isLoggedIn
               ? <Link href="/profile" className={linkClass(pathname.startsWith('/profile'))} onClick={() => setMobileOpen(false)}>Profile</Link>
-              : <Link href="/auth/login" className="btn-groovy-teal self-start" onClick={() => setMobileOpen(false)}>Login</Link>
+              : <Link href={signInHrefFrom(pathname)} className="btn-groovy-teal self-start" onClick={() => setMobileOpen(false)}>Login</Link>
             )}
           </div>
         )}

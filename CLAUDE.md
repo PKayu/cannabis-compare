@@ -102,7 +102,8 @@ from services.scrapers.new_dispensary_scraper import NewDispennaryScraper  # noq
 - Set `piece_strength` if the store lists the mg of an edible per piece (see `BaseScraper`); wrong or missing, its edibles get pages of their own
 - A successful run marks listings it did not see out of stock, unless it saved under half of what the previous run did. `Price.last_updated` is when a listing was last seen, not when its price changed (`price_change_date`)
 - Never rollback inside the product processing loop — use `continue`
-- Admin-triggered runs: fire-and-forget via `asyncio.create_task()`, returns `{"status":"started"}`, frontend polls every 5s
+- Scrapes run in GitHub Actions (`scrape.yml`); the admin site only links there. A store that must not run on the schedule gets `scheduled=False` in `@register_scraper`
+- An undone automatic match (`ScraperFlag.status == "rejected"`) keeps that store's listing off the old product in later scrapes (`load_rejected_matches`)
 - Multi-location dispensaries: each physical location needs a **unique `dispensary_name`** — `_get_or_create_dispensary()` matches by name only, so two scrapers sharing the same `dispensary_name` write to the same DB record and mix pricing across locations
 - Dragonfly SLC lists flower prices per gram at each size, not per package; its scraper multiplies them out
 - Guard `thc_percentage` against values >100: some platforms (Dutchie) mislabel mg totals as `unit="PERCENTAGE"`. Use `if is_pct and v <= 100` before setting `thc_pct`. Note: `scorer.py` uses `scraped.thc_percentage or parent.thc_percentage` — if a corrupted parent value exists, None from the scraper will still inherit the bad value until the parent is manually corrected.
@@ -222,7 +223,7 @@ backend/
   database.py          → Engine, session factory, get_db()
   config.py            → Settings class (env vars)
   routers/             → admin_scrapers, admin_flags, auth, users, products,
-                         dispensaries, search, reviews, watchlist, notifications, scrapers
+                         dispensaries, search, reviews, watchlist, notifications
   services/
     scrapers/          → BaseScraper, registry, individual scraper implementations
     scraper_runner.py  → Executes scrapers, saves to DB
@@ -232,7 +233,7 @@ backend/
     notifications/     → email_service.py (SendGrid)
     admin/             → flag_analyzer.py
     discovery/         → LLM-assisted scraper discovery (playwright/firecrawl explorers)
-    quality/           → outlier_detection.py
+    quality/           → price_check.py
     auth_service.py    → JWT generation/validation
     product_matcher.py → product matching helpers
     scraper_subprocess.py → runs scrapers in a subprocess
@@ -241,7 +242,7 @@ backend/
 
 frontend/
   app/
-    (admin)/admin/     → dashboard, scrapers/, quality/, cleanup/
+    (admin)/admin/     → overview, cleanup/ (Review), scrapers/ (Stores)
     auth/              → login/, callback/
     products/          → search/, [id]/
     dispensaries/      → [id]/
@@ -316,8 +317,8 @@ rmdir /s /q frontend\.next
 
 | Router | Prefix | Key Operations |
 |--------|--------|----------------|
-| `admin_scrapers.py` | `/api/admin/scrapers` | run (async/bg), status, history, pause/resume |
-| `admin_flags.py` | `/api/admin/flags` | approve, reject, dismiss, bulk-action |
+| `admin_scrapers.py` | `/api/admin/scrapers` | health, history, quality metrics, run (local servers only) |
+| `admin_flags.py` | `/api/admin/flags` | review queue, separate a wrong match, merge, duplicate scan, price check |
 | `auth.py` | `/api/auth` | register, login, refresh, verify |
 | `users.py` | `/api/users` | get/update profile (`PATCH /api/users/me`) |
 | `products.py` | `/api/products` | list, get, prices (with `product_url`), history |
@@ -326,4 +327,3 @@ rmdir /s /q frontend\.next
 | `watchlist.py` | `/api/watchlist` | add, remove, list, check |
 | `dispensaries.py` | `/api/dispensaries` | list, get, inventory |
 | `notifications.py` | `/api/notifications` | get/update preferences |
-| `scrapers.py` | `/api/scrapers` | public scraper info |

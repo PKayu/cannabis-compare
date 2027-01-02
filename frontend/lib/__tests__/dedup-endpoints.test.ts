@@ -25,6 +25,8 @@ jest.mock('@/lib/supabase', () => ({
 
 import { apiClient, api } from '../api'
 import { useDebounce } from '../useDebounce'
+import { TAB_FILTERS } from '@/app/(admin)/admin/cleanup/components/FilterTabs'
+import { timeAgo } from '@/app/(admin)/admin/components/ScrapeStatus'
 
 describe('Dedup admin endpoints', () => {
   let mock: MockAdapter
@@ -71,6 +73,24 @@ describe('Dedup admin endpoints', () => {
     expect(mock.history.get[0].params).toEqual({
       flag_type: 'duplicate_pair', limit: 50, skip: 50,
     })
+  })
+})
+
+describe('Review tabs', () => {
+  it('ask the server for automatic matches instead of filtering them out of a mixed page', () => {
+    expect(TAB_FILTERS.auto_linked).toEqual({ status: 'auto_merged' })
+    expect(TAB_FILTERS.duplicates.flag_type).toBe('duplicate_pair')
+  })
+})
+
+describe('timeAgo', () => {
+  it('reads API times as UTC', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-30T12:00:00Z'))
+    expect(timeAgo('2026-12-30T11:30:00Z')).toBe('30m ago')
+    expect(timeAgo('2026-12-30T05:00:00Z')).toBe('7h ago')
+    expect(timeAgo('2026-12-27T12:00:00Z')).toBe('3d ago')
+    expect(timeAgo(null)).toBe('never')
+    jest.useRealTimers()
   })
 })
 

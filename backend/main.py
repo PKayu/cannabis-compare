@@ -24,7 +24,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 from routers import (
     admin_flags, admin_scrapers, search, products, dispensaries, auth, users,
-    scrapers, reviews, watchlist, notifications
+    reviews, watchlist, notifications
 )
 
 # Import all scrapers to trigger self-registration via @register_scraper decorator
@@ -171,7 +171,6 @@ app.include_router(reviews.router)
 app.include_router(search.router)
 app.include_router(products.router)
 app.include_router(dispensaries.router)
-app.include_router(scrapers.router)
 app.include_router(watchlist.router)
 app.include_router(notifications.router)
 
@@ -193,10 +192,15 @@ _allowed_origins = (
     if _env_origins
     else _default_origins
 )
+# Optional pattern for preview deployments whose address changes on every push,
+# for example ALLOWED_ORIGIN_REGEX=https://cannabis-compare-[a-z0-9-]+-flamango\.vercel\.app
+# Only set this on a backend that serves previews; keep it unset in production.
+_allowed_origin_regex = _os.getenv("ALLOWED_ORIGIN_REGEX", "").strip() or None
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
+    allow_origin_regex=_allowed_origin_regex,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],

@@ -1,12 +1,13 @@
 'use client'
 
 import React, { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { ScraperFlag, EditableFields } from '../hooks/useCleanupSession'
 import { CompareField } from './CompareField'
 
 const CATEGORY_OPTIONS = [
-  'flower', 'concentrate', 'edible', 'vaporizer',
-  'topical', 'tincture', 'pre-roll', 'other',
+  'flower', 'vape', 'concentrate', 'edible',
+  'tincture', 'topical', 'hardware', 'other',
 ]
 
 // --- Issue Tag Definitions ---
@@ -75,35 +76,24 @@ const ISSUE_TAGS: IssueTagDef[] = [
 
 // --- Component Props ---
 
-interface MatchedProductEdits {
-  name?: string
-  brand?: string
-}
-
-export type FlagCardTabMode = 'data_cleanup' | 'legacy_review' | 'auto_linked' | 'all'
+export type FlagCardTabMode = 'data_cleanup' | 'auto_linked'
 
 interface FlagCardProps {
   flag: ScraperFlag
   selected?: boolean
-  tabMode?: FlagCardTabMode
+  tabMode: FlagCardTabMode
   onToggleSelect?: (flagId: string) => void
-  onApprove: (
-    flagId: string,
-    edits?: Partial<EditableFields>,
-    notes?: string,
-    issueTags?: string[],
-    matchedEdits?: MatchedProductEdits
-  ) => Promise<void>
-  onReject: (flagId: string, edits?: Partial<EditableFields>, notes?: string, issueTags?: string[]) => Promise<void>
   onDismiss: (flagId: string, notes?: string, issueTags?: string[]) => Promise<void>
-  onMergeDuplicate?: (flagId: string, keptProductId: string, notes?: string) => Promise<void>
   onCleanAndActivate?: (flagId: string, edits: Partial<EditableFields>, notes?: string, issueTags?: string[]) => Promise<void>
   onDeleteProduct?: (flagId: string, notes?: string) => Promise<void>
   onRejectAutoMerge?: (flagId: string, notes?: string) => Promise<void>
 }
 
-export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onApprove, onReject, onDismiss, onMergeDuplicate, onCleanAndActivate, onDeleteProduct, onRejectAutoMerge }: FlagCardProps) {
-  const [editing, setEditing] = useState<Record<string, boolean>>({})
+export function FlagCard({ flag, selected, tabMode, onToggleSelect, onDismiss, onCleanAndActivate, onDeleteProduct, onRejectAutoMerge }: FlagCardProps) {
+  const [openFields, setEditing] = useState<Record<string, boolean>>({})
+  // Only the cleanup action saves edits
+  const canEdit = tabMode === 'data_cleanup'
+  const editing: Record<string, boolean> = canEdit ? openFields : {}
   const [editValues, setEditValues] = useState<Partial<EditableFields>>({})
   const [activeTags, setActiveTags] = useState<string[]>([])
   const [tagSnapshots, setTagSnapshots] = useState<Record<string, string>>({})
@@ -111,8 +101,6 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
   const [showNotes, setShowNotes] = useState(false)
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
-  const [matchedEditing, setMatchedEditing] = useState<Record<string, boolean>>({})
-  const [matchedEditValues, setMatchedEditValues] = useState<MatchedProductEdits>({})
   const categoryRef = useRef<HTMLSelectElement>(null)
 
   // Initialize edit values from flag data
@@ -132,47 +120,7 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
     setHighlightMissing(false)
     setNotes('')
     setShowNotes(false)
-    setMatchedEditing({})
-    setMatchedEditValues({})
   }, [flag.id])
-
-  // Compute changed edits (only fields that differ from original)
-  const getChangedEdits = (): Partial<EditableFields> | undefined => {
-    const edits: Partial<EditableFields> = {}
-    let hasChanges = false
-    if (editValues.name !== (flag.original_name || '')) { edits.name = editValues.name; hasChanges = true }
-    if (editValues.brand_name !== (flag.brand_name || '')) { edits.brand_name = editValues.brand_name; hasChanges = true }
-    if (editValues.product_type !== (flag.original_category || '')) { edits.product_type = editValues.product_type; hasChanges = true }
-    if (editValues.thc_percentage !== (flag.original_thc?.toString() || '')) { edits.thc_percentage = editValues.thc_percentage; hasChanges = true }
-    if (editValues.cbd_percentage !== (flag.original_cbd?.toString() || '')) { edits.cbd_percentage = editValues.cbd_percentage; hasChanges = true }
-    if (editValues.weight !== (flag.original_weight || '')) { edits.weight = editValues.weight; hasChanges = true }
-    if (editValues.price !== (flag.original_price?.toString() || '')) { edits.price = editValues.price; hasChanges = true }
-    return hasChanges ? edits : undefined
-  }
-
-  const handleApprove = async () => {
-    setLoading(true)
-    try {
-      await onApprove(
-        flag.id,
-        getChangedEdits(),
-        notes || undefined,
-        activeTags.length > 0 ? activeTags : undefined,
-        getMatchedEditsPayload()
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleReject = async () => {
-    setLoading(true)
-    try {
-      await onReject(flag.id, getChangedEdits(), notes || undefined, activeTags.length > 0 ? activeTags : undefined)
-    } finally {
-      setLoading(false)
-    }
-  }
 
   const handleDismiss = async () => {
     setLoading(true)
@@ -297,22 +245,6 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
     return highlightMissing && !(editValues as Record<string, string>)[field]
   }
 
-  const hasEdits = !!getChangedEdits()
-
-  const getMatchedEditsPayload = (): MatchedProductEdits | undefined => {
-    const edits: MatchedProductEdits = {}
-    let hasChanges = false
-    if (matchedEditValues.name !== undefined && matchedEditValues.name !== (flag.matched_product?.name || '')) {
-      edits.name = matchedEditValues.name; hasChanges = true
-    }
-    if (matchedEditValues.brand !== undefined && matchedEditValues.brand !== (flag.matched_product?.brand || '')) {
-      edits.brand = matchedEditValues.brand; hasChanges = true
-    }
-    return hasChanges ? edits : undefined
-  }
-
-  const hasMatchedEdits = !!getMatchedEditsPayload()
-
   return (
     <div className="bg-white rounded-lg shadow p-5 relative">
       {/* Checkbox for bulk selection */}
@@ -340,7 +272,7 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
             {/* Flag Type Badge */}
             {flag.flag_type === 'data_cleanup' && (
               <span className="text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded">
-                Data Cleanup
+                Needs Cleanup
               </span>
             )}
             {flag.flag_type === 'match_review' && (
@@ -415,14 +347,14 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
             </h3>
           )}
         </div>
-        <div className="flex items-center gap-2 ml-3 shrink-0">
+        {canEdit && <div className="flex items-center gap-2 ml-3 mr-8 shrink-0">
           <button
             onClick={toggleEditAll}
             className="text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hover:bg-gray-50"
           >
             {Object.values(editing).some(v => v) ? 'Done Editing' : 'Edit All'}
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Source URL - always visible */}
@@ -514,75 +446,25 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
         />
       </div>
 
-      {/* Matched Product Comparison with inline editing.
+      {/* Matched product comparison.
           For data_cleanup flags matched_product is the CREATED product —
           shown as "Current Product" so the admin sees scraped vs DB state. */}
       {flag.matched_product && (
         <div className="bg-gray-50 rounded-md p-3 mb-4">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-gray-500">
-              {flag.flag_type === 'data_cleanup'
-                ? 'Current Product in Database'
-                : `Suggested Match (${flag.confidence_percent || `${Math.round(flag.confidence_score * 100)}%`})`}
-            </p>
-            <button
-              onClick={() => setMatchedEditing(prev => Object.values(prev).some(v => v) ? ({} as Record<string, boolean>) : { name: true, brand: true })}
-              className="text-xs px-2 py-0.5 rounded border border-gray-300 text-gray-500 hover:bg-gray-100"
-            >
-              {Object.values(matchedEditing).some(v => v) ? 'Done' : 'Edit Match'}
-            </button>
-          </div>
+          <p className="text-xs font-semibold text-gray-500 mb-2">
+            {flag.flag_type === 'data_cleanup'
+              ? 'Current Product in Database'
+              : `Matched to (${flag.confidence_percent})`}
+          </p>
           <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-            {/* Matched product Name — editable */}
-            <div className="col-span-2">
-              <span className="text-xs text-gray-400">Matched Name:</span>
-              {matchedEditing.name ? (
-                <input
-                  type="text"
-                  value={matchedEditValues.name ?? (flag.matched_product.name || '')}
-                  onChange={(e) => setMatchedEditValues(prev => ({ ...prev, name: e.target.value }))}
-                  onBlur={() => setMatchedEditing(prev => ({ ...prev, name: false }))}
-                  className="w-full mt-0.5 text-sm border border-gray-300 rounded px-2 py-0.5 focus:ring-cannabis-500 focus:border-cannabis-500"
-                  autoFocus
-                />
-              ) : (
-                <p
-                  className={`cursor-pointer hover:bg-gray-100 rounded px-1 -mx-1 font-medium ${
-                    matchedEditValues.name !== undefined && matchedEditValues.name !== flag.matched_product.name
-                      ? 'text-cannabis-700'
-                      : 'text-gray-800'
-                  }`}
-                  onClick={() => setMatchedEditing(prev => ({ ...prev, name: true }))}
-                >
-                  {matchedEditValues.name ?? flag.matched_product.name}
-                </p>
-              )}
-            </div>
-            {/* Matched product Brand — editable */}
-            <div>
-              <span className="text-xs text-gray-400">Brand:</span>
-              {matchedEditing.brand ? (
-                <input
-                  type="text"
-                  value={matchedEditValues.brand ?? (flag.matched_product.brand || '')}
-                  onChange={(e) => setMatchedEditValues(prev => ({ ...prev, brand: e.target.value }))}
-                  onBlur={() => setMatchedEditing(prev => ({ ...prev, brand: false }))}
-                  className="w-full mt-0.5 text-sm border border-gray-300 rounded px-2 py-0.5 focus:ring-cannabis-500 focus:border-cannabis-500"
-                />
-              ) : (
-                <p
-                  className={`cursor-pointer hover:bg-gray-100 rounded px-1 -mx-1 ${
-                    matchedEditValues.brand !== undefined && matchedEditValues.brand !== flag.matched_product.brand
-                      ? 'text-cannabis-700'
-                      : 'text-gray-700'
-                  }`}
-                  onClick={() => setMatchedEditing(prev => ({ ...prev, brand: true }))}
-                >
-                  {matchedEditValues.brand ?? (flag.matched_product.brand || '—')}
-                </p>
-              )}
-            </div>
-            {/* Read-only comparison fields */}
+            <Link
+              href={`/products/${flag.matched_product.id}`}
+              target="_blank"
+              className="col-span-2 font-medium text-cannabis-700 hover:underline"
+            >
+              {flag.matched_product.name}
+            </Link>
+            <CompareField label="Brand" scraped={editValues.brand_name || ''} matched={flag.matched_product.brand || ''} />
             <CompareField label="Type" scraped={editValues.product_type || ''} matched={flag.matched_product.product_type || ''} />
             <CompareField
               label="THC"
@@ -602,7 +484,7 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
       )}
 
       {/* Issue Tags */}
-      <div className="flex flex-wrap gap-2 mb-4">
+      {canEdit && <div className="flex flex-wrap gap-2 mb-4">
         {ISSUE_TAGS.map(tag => {
           const isActive = activeTags.includes(tag.id)
           const isDetected = tag.detect(flag)
@@ -623,7 +505,7 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
             </button>
           )
         })}
-      </div>
+      </div>}
 
       {/* Notes */}
       {showNotes && (
@@ -638,10 +520,10 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
         </div>
       )}
 
-      {/* Action Buttons — rendered contextually by tab and flag_type */}
+      {/* Action Buttons — rendered by tab */}
       <div className="flex gap-2">
         {/* Data Cleanup: Save & Activate + Delete */}
-        {(tabMode === 'data_cleanup' || (tabMode === 'all' && flag.flag_type === 'data_cleanup')) && (
+        {tabMode === 'data_cleanup' && (
           <>
             <button
               onMouseDown={(e) => e.preventDefault()}
@@ -658,29 +540,6 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
               className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? '...' : 'Delete'}
-            </button>
-          </>
-        )}
-
-        {/* Legacy Review: full approve + new product + dismiss */}
-        {(tabMode === 'legacy_review' || (tabMode === 'all' && flag.flag_type === 'match_review')) && (
-          <>
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleApprove}
-              disabled={loading || (!flag.matched_product_id && !flag.matched_product?.id)}
-              className="flex-1 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title={(!flag.matched_product_id && !flag.matched_product?.id) ? 'No suggested match — use New Product instead' : undefined}
-            >
-              {loading ? '...' : hasEdits || hasMatchedEdits ? 'Approve + Save Edits' : 'Approve'}
-            </button>
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleReject}
-              disabled={loading}
-              className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors disabled:opacity-50"
-            >
-              {loading ? '...' : hasEdits ? 'New Product + Save Edits' : 'New Product'}
             </button>
           </>
         )}
@@ -702,21 +561,9 @@ export function FlagCard({ flag, selected, tabMode = 'all', onToggleSelect, onAp
               disabled={loading || !onRejectAutoMerge}
               className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-md font-medium text-sm transition-colors disabled:opacity-50"
             >
-              {loading ? '...' : 'Reject Link'}
+              {loading ? '...' : 'Wrong Match – Separate'}
             </button>
           </>
-        )}
-
-        {/* Dismiss — shown for legacy_review and auto_linked */}
-        {tabMode !== 'data_cleanup' && tabMode !== 'auto_linked' && !(tabMode === 'all' && flag.flag_type === 'data_cleanup') && (
-          <button
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleDismiss}
-            disabled={loading}
-            className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-md font-medium text-sm transition-colors disabled:opacity-50"
-          >
-            Dismiss
-          </button>
         )}
 
         <button

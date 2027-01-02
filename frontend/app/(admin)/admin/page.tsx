@@ -3,200 +3,208 @@
 import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { api } from '@/lib/api'
+import { RecentDots, StatusBadge, timeAgo } from './components/ScrapeStatus'
+import { Coverage, StoreCoverage } from './components/StoreCoverage'
+import { StoreHealth } from './components/types'
 
-interface DashboardData {
+interface Dashboard {
   flags: { pending: number }
-  products: { total_master: number; total_prices: number }
-  quality: { outliers_total: number; outliers_high_severity: number }
+  products: { in_stock: number; hidden_in_stock: number }
+  prices: { suspicious: number }
 }
 
-interface ScraperHealth {
-  scraper_id: string
-  scraper_name: string
-  success_rate_7d: number
-  last_run_at: string | null
-  last_run_status: string | null
+interface StorePrice {
+  dispensary_name: string
+  price: number
+  url: string | null
 }
 
-interface ScraperRunItem {
-  id: string
-  scraper_name: string
-  started_at: string
-  status: string
-  products_found: number
-  duration_seconds: number | null
-  triggered_by: string | null
+interface SuspiciousPrice {
+  product_id: string
+  product_name: string
+  weight: string | null
+  lowest: StorePrice
+  highest: StorePrice
+  ratio: number
 }
 
-export default function AdminDashboardPage() {
-  const [dashboard, setDashboard] = useState<DashboardData | null>(null)
-  const [health, setHealth] = useState<ScraperHealth[]>([])
-  const [recentRuns, setRecentRuns] = useState<ScraperRunItem[]>([])
+interface Quality {
+  thc_product_count: number
+  missing_thc_count: number
+  missing_thc_pct: number
+  unknown_brand_count: number
+}
+
+export default function AdminOverviewPage() {
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null)
+  const [stores, setStores] = useState<StoreHealth[] | null>(null)
+  const [prices, setPrices] = useState<SuspiciousPrice[] | null>(null)
+  const [quality, setQuality] = useState<Quality | null>(null)
+  const [coverage, setCoverage] = useState<Coverage | null>(null)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // One failing part must not hide the others
+    const load = async <T,>(request: Promise<{ data: T }>, set: (data: T) => void) => {
+      try {
+        set((await request).data)
+      } catch {
+        setFailed(true)
+      }
+    }
     Promise.all([
-      api.get('/api/admin/dashboard').catch(() => null),
-      api.get('/api/admin/scrapers/health').catch(() => null),
-      api.get('/api/admin/scrapers/runs?limit=10').catch(() => null),
-    ]).then(([dashRes, healthRes, runsRes]) => {
-      if (dashRes) setDashboard(dashRes.data)
-      if (healthRes) setHealth(healthRes.data)
-      if (runsRes) setRecentRuns(runsRes.data)
-      setLoading(false)
-    })
+      load(api.admin.dashboard(), setDashboard),
+      load(api.admin.scrapers.health(), setStores),
+      load(api.admin.quality.priceCheck(), setPrices),
+      load(api.admin.quality.metrics(), setQuality),
+      load(api.admin.quality.dispensaryCoverage(), setCoverage),
+    ]).then(() => setLoading(false))
   }, [])
 
   if (loading) {
-    return <div className="text-gray-500 py-12 text-center">Loading dashboard...</div>
+    return <div className="text-gray-500 py-12 text-center">Loading overview...</div>
   }
 
-  const healthyScrapers = health.filter(h => h.success_rate_7d >= 70).length
+  const scheduled = stores?.filter((s) => s.scheduled) ?? []
+  const healthy = scheduled.filter((s) => s.state === 'healthy').length
 
   return (
     <div>
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+      {failed && (
+        <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          Some numbers could not be loaded. Check that you are signed in as an admin, then reload the page.
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard
-          label="Pending Flags"
-          value={dashboard?.flags.pending ?? 0}
-          color="yellow"
+          label="Waiting for review"
+          value={dashboard?.flags.pending}
+          note={dashboard ? `${dashboard.products.hidden_in_stock} in-stock products hidden from shoppers` : undefined}
+          warn={!!dashboard?.flags.pending}
           href="/admin/cleanup"
         />
         <StatCard
-          label="Healthy Scrapers"
-          value={`${healthyScrapers}/${health.length}`}
-          color="green"
+          label="Stores up to date"
+          value={stores ? `${healthy}/${scheduled.length}` : undefined}
+          note="Scheduled stores only"
+          warn={healthy < scheduled.length}
           href="/admin/scrapers"
         />
         <StatCard
-          label="Master Products"
-          value={dashboard?.products.total_master ?? 0}
-          color="blue"
+          label="Prices to check"
+          value={dashboard?.prices.suspicious}
+          note="One store charges double or more"
+          warn={!!dashboard?.prices.suspicious}
+          href="#prices"
         />
-        <StatCard
-          label="Price Outliers"
-          value={dashboard?.quality.outliers_high_severity ?? 0}
-          color="red"
-          href="/admin/quality"
-        />
+        <StatCard label="Products in stock" value={dashboard?.products.in_stock} note="Visible to shoppers" />
       </div>
 
-      {/* Quick Actions */}
-      <div className="mb-8">
-        <h2 className="text-lg font-semibold text-gray-900 mb-3">Quick Actions</h2>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            href="/admin/cleanup"
-            className="px-4 py-2 bg-yellow-100 text-yellow-800 rounded-lg text-sm font-medium hover:bg-yellow-200"
-          >
-            Review Flags ({dashboard?.flags.pending ?? 0})
-          </Link>
-          <Link
-            href="/admin/scrapers"
-            className="px-4 py-2 bg-green-100 text-green-800 rounded-lg text-sm font-medium hover:bg-green-200"
-          >
-            Manage Scrapers
-          </Link>
-          <Link
-            href="/admin/quality"
-            className="px-4 py-2 bg-blue-100 text-blue-800 rounded-lg text-sm font-medium hover:bg-blue-200"
-          >
-            View Data Quality
-          </Link>
-        </div>
-      </div>
-
-      {/* Recent Scraper Activity */}
-      <div>
-        <h2 className="text-lg font-semibold text-gray-900 mb-3">Recent Scraper Activity</h2>
-        {recentRuns.length === 0 ? (
-          <div className="bg-white rounded-lg border p-6 text-center text-gray-500">
-            No scraper runs recorded yet.
-          </div>
-        ) : (
-          <div className="bg-white rounded-lg border overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b">
-                <tr>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Scraper</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Time</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Status</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Products</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Duration</th>
-                  <th className="text-left px-4 py-2 font-medium text-gray-700">Trigger</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {recentRuns.map((run) => (
-                  <tr key={run.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-2 font-medium">{run.scraper_name}</td>
-                    <td className="px-4 py-2 text-gray-600">
-                      {new Date(run.started_at).toLocaleString()}
-                    </td>
-                    <td className="px-4 py-2">
-                      <StatusBadge status={run.status} />
-                    </td>
-                    <td className="px-4 py-2">{run.products_found}</td>
-                    <td className="px-4 py-2 text-gray-600">
-                      {run.duration_seconds ? `${run.duration_seconds.toFixed(1)}s` : '-'}
-                    </td>
-                    <td className="px-4 py-2 text-gray-500 text-xs">{run.triggered_by ?? '-'}</td>
+      {prices && (
+        <section id="prices" className="mb-8">
+          <h2 className="text-lg font-semibold text-gray-900 mb-1">Prices to check</h2>
+          <p className="text-sm text-gray-500 mb-3">
+            The same product and size, where one store charges at least twice as much as another. Often a wrong match or a misread price.
+          </p>
+          {prices.length === 0 ? (
+            <div className="bg-white rounded-lg border p-6 text-center text-gray-500">No suspicious prices.</div>
+          ) : (
+            <div className="bg-white rounded-lg border overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-gray-50 border-b">
+                  <tr>
+                    {['Product', 'Size', 'Lowest', 'Highest', 'Difference'].map((h) => (
+                      <th key={h} className="text-left px-4 py-2 font-medium text-gray-700">{h}</th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y">
+                  {prices.map((p) => (
+                    <tr key={`${p.product_id}-${p.weight}`} className="hover:bg-gray-50">
+                      <td className="px-4 py-2">
+                        <Link href={`/products/${p.product_id}`} className="font-medium text-cannabis-700 hover:underline">
+                          {p.product_name}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2 text-gray-600">{p.weight ?? '—'}</td>
+                      <td className="px-4 py-2"><StorePriceLink listing={p.lowest} /></td>
+                      <td className="px-4 py-2"><StorePriceLink listing={p.highest} /></td>
+                      <td className="px-4 py-2 font-medium">{p.ratio}x</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {quality && (
+        <section className="mb-8">
+          <h2 className="text-lg font-semibold text-gray-900 mb-3">Missing information</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <StatCard
+              label="No THC listed"
+              value={`${quality.missing_thc_pct}%`}
+              note={`${quality.missing_thc_count} of ${quality.thc_product_count} in-stock flower, vapes and concentrates`}
+            />
+            <StatCard label="Unknown brand" value={quality.unknown_brand_count} note="In-stock products shoppers can see" />
           </div>
-        )}
-      </div>
+        </section>
+      )}
+
+      {coverage && <StoreCoverage coverage={coverage} />}
+
+      {stores && (
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-semibold text-gray-900">Latest scrapes</h2>
+            <Link href="/admin/scrapers" className="text-sm font-medium text-cannabis-700 hover:underline">
+              All store details
+            </Link>
+          </div>
+          <div className="bg-white rounded-lg border divide-y">
+            {scheduled.map((s) => (
+              <div key={s.scraper_id} className="px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span className="font-medium flex-1 min-w-48">{s.scraper_name}</span>
+                <RecentDots statuses={s.recent_statuses} />
+                <span className="text-gray-600 w-28">{s.last_products_found ?? 0} products</span>
+                <span className="text-gray-600 w-20">{timeAgo(s.last_run_at)}</span>
+                <span className="w-16"><StatusBadge status={s.state} /></span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
 
-function StatCard({
-  label, value, color, href,
-}: {
+function StorePriceLink({ listing }: { listing: StorePrice }) {
+  const text = `$${listing.price.toFixed(2)} at ${listing.dispensary_name}`
+  if (!listing.url) return <span className="text-gray-600">{text}</span>
+  return (
+    <a href={listing.url} target="_blank" rel="noopener noreferrer" className="text-cannabis-700 hover:underline">
+      {text}
+    </a>
+  )
+}
+
+function StatCard({ label, value, note, warn, href }: {
   label: string
-  value: string | number
-  color: 'yellow' | 'green' | 'blue' | 'red'
+  value?: string | number
+  note?: string
+  warn?: boolean
   href?: string
 }) {
-  const colorMap = {
-    yellow: 'bg-yellow-50 border-yellow-200 text-yellow-900',
-    green: 'bg-green-50 border-green-200 text-green-900',
-    blue: 'bg-blue-50 border-blue-200 text-blue-900',
-    red: 'bg-red-50 border-red-200 text-red-900',
-  }
-  const labelColorMap = {
-    yellow: 'text-yellow-700',
-    green: 'text-green-700',
-    blue: 'text-blue-700',
-    red: 'text-red-700',
-  }
-
-  const content = (
-    <div className={`p-4 rounded-lg border ${colorMap[color]}`}>
-      <p className={`text-sm font-medium ${labelColorMap[color]}`}>{label}</p>
-      <p className="text-3xl font-bold mt-1">{value}</p>
+  const card = (
+    <div className={`h-full p-4 rounded-lg border ${warn ? 'bg-yellow-50 border-yellow-300' : 'bg-white border-gray-200'}`}>
+      <p className="text-sm font-medium text-gray-600">{label}</p>
+      <p className="text-3xl font-bold text-gray-900 mt-1">{value ?? '—'}</p>
+      {note && <p className="text-xs text-gray-500 mt-1">{note}</p>}
     </div>
   )
-
-  if (href) {
-    return <Link href={href}>{content}</Link>
-  }
-  return content
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    success: 'bg-green-100 text-green-800',
-    error: 'bg-red-100 text-red-800',
-    warning: 'bg-yellow-100 text-yellow-800',
-    running: 'bg-blue-100 text-blue-800',
-  }
-  return (
-    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${styles[status] ?? 'bg-gray-100 text-gray-700'}`}>
-      {status}
-    </span>
-  )
+  return href ? <Link href={href}>{card}</Link> : card
 }

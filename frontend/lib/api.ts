@@ -159,7 +159,7 @@ export const api = {
         max_confidence?: number
         sort_by?: 'confidence' | 'created_at'
         sort_order?: 'asc' | 'desc'
-        include_auto_merged?: boolean
+        status?: 'pending' | 'auto_merged'
         flag_type?: 'match_review' | 'data_cleanup' | 'duplicate_pair'
       }) => apiClient.get('/api/admin/flags/pending', { params }),
       stats: () => apiClient.get('/api/admin/flags/stats'),
@@ -192,21 +192,14 @@ export const api = {
         action: 'approve' | 'reject' | 'dismiss' | 'clean' | 'delete_product' | 'reject_auto_merge'
         admin_notes?: string
       }) => apiClient.post('/api/admin/flags/bulk-action', payload),
-      analytics: (days?: number) =>
-        apiClient.get('/api/admin/flags/analytics', { params: { days } }),
     },
     scrapers: {
       health: () => apiClient.get('/api/admin/scrapers/health'),
       runs: (params?: any) => apiClient.get('/api/admin/scrapers/runs', { params }),
-      trigger: (scraperId: string) => apiClient.post(`/api/admin/scrapers/run/${scraperId}`),
-      pause: (scraperId: string) => apiClient.post(`/api/admin/scrapers/scheduler/pause/${scraperId}`),
-      resume: (scraperId: string) => apiClient.post(`/api/admin/scrapers/scheduler/resume/${scraperId}`),
-      schedulerStatus: () => apiClient.get('/api/admin/scrapers/scheduler/status'),
     },
     quality: {
       metrics: () => apiClient.get('/api/admin/scrapers/quality/metrics'),
-      freshness: () => apiClient.get('/api/admin/scrapers/dispensaries/freshness'),
-      outliers: (limit = 50) => apiClient.get('/api/admin/outliers', { params: { limit } }),
+      priceCheck: () => apiClient.get('/api/admin/price-check'),
       crossDispensaryProducts: (params?: { min_dispensaries?: number; limit?: number }) =>
         apiClient.get('/api/admin/products/cross-dispensary', { params }),
       dispensaryCoverage: () => apiClient.get('/api/admin/products/dispensary-coverage'),
@@ -216,12 +209,6 @@ export const api = {
         apiClient.post('/api/admin/products/merge', { source_product_id: sourceId, target_product_id: targetId }),
       mergeBatch: (merges: { winner_id: string; loser_id: string; flag_id?: string }[]) =>
         apiClient.post('/api/admin/products/merge-batch', { merges }),
-      repairOrphanedVariants: () =>
-        apiClient.post('/api/admin/products/repair-orphaned-variants'),
-      dispensaryDuplicates: (threshold?: number) =>
-        apiClient.get('/api/admin/dispensaries/potential-duplicates', { params: threshold ? { threshold } : undefined }),
-      mergeDispensaries: (sourceIds: string[], targetId: string) =>
-        apiClient.post('/api/admin/dispensaries/merge', { source_ids: sourceIds, target_id: targetId }),
     },
   },
 

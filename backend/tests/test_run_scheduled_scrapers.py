@@ -63,3 +63,9 @@ def test_timeout_closes_the_run_log(db_session) -> None:
     assert result["status"] == "error"
     run = db_session.query(ScraperRun).filter(ScraperRun.scraper_id == "hangs").one()
     assert (run.status, run.error_type) == ("error", "TimeoutError")
+
+
+def test_stores_that_block_github_run_only_on_request() -> None:
+    assert "flower-shop-logan" not in script.select_scrapers([], "")
+    assert "wholesomeco" in script.select_scrapers([], "")
+    assert script.select_scrapers(["flower-shop-logan"], "") == ["flower-shop-logan"]

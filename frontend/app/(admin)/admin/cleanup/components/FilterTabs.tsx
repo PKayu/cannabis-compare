@@ -2,16 +2,14 @@
 
 import React from 'react'
 
-export type FilterTab = 'data_cleanup' | 'duplicates' | 'legacy_review' | 'auto_linked' | 'all'
+export type FilterTab = 'data_cleanup' | 'duplicates' | 'auto_linked'
 
 interface FilterTabsProps {
   activeTab: FilterTab
   counts: {
     data_cleanup: number
     duplicates: number
-    legacy_review: number
     auto_linked: number
-    all: number
   }
   onTabChange: (tab: FilterTab) => void
 }
@@ -73,28 +71,12 @@ export function FilterTabs({ activeTab, counts, onTabChange }: FilterTabsProps) 
           count={counts.duplicates}
         />
         <TabButton
-          active={activeTab === 'legacy_review'}
-          onClick={() => onTabChange('legacy_review')}
-          icon="🔗"
-          label="Legacy Reviews"
-          description="Old-style match review flags — approve, reject, or dismiss"
-          count={counts.legacy_review}
-        />
-        <TabButton
           active={activeTab === 'auto_linked'}
           onClick={() => onTabChange('auto_linked')}
           icon="⚡"
           label="Auto-Linked"
-          description="Products auto-merged at >90% confidence — spot-check these"
+          description="Listings matched to an existing product automatically — spot-check these"
           count={counts.auto_linked}
-        />
-        <TabButton
-          active={activeTab === 'all'}
-          onClick={() => onTabChange('all')}
-          icon="📊"
-          label="All Flags"
-          description="All flags for audit purposes"
-          count={counts.all}
         />
       </div>
 
@@ -110,19 +92,9 @@ export function FilterTabs({ activeTab, counts, onTabChange }: FilterTabsProps) 
             Suspected duplicate product pairs found by the scan. Pick the record to <strong>keep</strong> (winner), then Merge — prices, reviews, and watchlists consolidate under it. Or &quot;Not Duplicates&quot; to keep both permanently.
           </p>
         )}
-        {activeTab === 'legacy_review' && (
-          <p className="text-xs text-blue-600">
-            These flags were created before the scoring overhaul (when 60–90% matches were flagged for review). New scrapes will <strong>not</strong> generate these — only cross-dispensary auto-merges at &gt;90% go to Auto-Linked now. Clear this backlog at your own pace.
-          </p>
-        )}
         {activeTab === 'auto_linked' && (
           <p className="text-xs text-purple-600">
-            These products were automatically linked at &gt;90% confidence. Spot-check to make sure the auto-merge was correct.
-          </p>
-        )}
-        {activeTab === 'all' && (
-          <p className="text-xs text-gray-500">
-            All flags across all types. Use this view for auditing.
+            These store listings were matched to an existing product automatically. If one is wrong, &quot;Separate&quot; gives it a product of its own and keeps it apart in later scrapes.
           </p>
         )}
       </div>
@@ -133,8 +105,6 @@ export function FilterTabs({ activeTab, counts, onTabChange }: FilterTabsProps) 
 // Tab filter configurations — sent as query params to the pending flags API
 export const TAB_FILTERS: Record<FilterTab, any> = {
   data_cleanup: { flag_type: 'data_cleanup' },
-  duplicates: { flag_type: 'duplicate_pair' },
-  legacy_review: { flag_type: 'match_review' },
-  auto_linked: { include_auto_merged: true },
-  all: {},
+  duplicates: { flag_type: 'duplicate_pair', sort_by: 'confidence', sort_order: 'desc' },
+  auto_linked: { status: 'auto_merged' },
 }

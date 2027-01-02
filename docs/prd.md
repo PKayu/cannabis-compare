@@ -54,14 +54,13 @@ Utah Cannabis Aggregator is a web-based platform designed specifically for the U
 *   **Alert Type Toggles:** Users can enable/disable stock alerts and price drops independently.
 
 ### 4.5. Admin Dashboard (Data Management)
-*   **Main Dashboard:** Overview metrics including pending flags, scraper health, product count, and price outliers. Quick actions to navigate to all admin sections.
-*   **Scraper Management:** Monitor scraper health (7-day success rates), trigger manual runs, view execution history, pause/resume individual scrapers.
+*   **Main Dashboard:** Overview of products waiting for review, store health, in-stock products and suspicious prices.
+*   **Scraper Management:** Monitor scraper health (7-day success rates), view execution history, link to GitHub Actions to start a run.
 *   **Cleanup Queue:** Specialized UI to resolve product naming discrepancies. One-click functionality to merge a scraped name into an existing product or split a product into its own entry.
 *   **Data Quality Metrics:**
-    *   Data completeness tracking (missing THC%, CBD%, brand information)
-    *   Category distribution analysis
+    *   Data completeness tracking (missing THC%, brand information)
     *   Dispensary freshness monitoring (last successful scrape times)
-    *   Price outlier detection (statistical analysis for suspicious pricing)
+    *   Price outlier detection (the same size at double another store's price)
 
 ### 4.6. User Accounts & Authentication
 *   **Age Verification:** 21+ age gate on first visit with localStorage persistence.

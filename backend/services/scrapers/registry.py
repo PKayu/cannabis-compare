@@ -65,6 +65,9 @@ class ScraperConfig:
     enabled: bool = True
     """Whether this scraper is currently enabled"""
 
+    scheduled: bool = True
+    """Whether GitHub Actions runs this scraper (see run_scheduled_scrapers.py)"""
+
     description: str = ""
     """Optional description of the scraper"""
 

@@ -45,9 +45,7 @@ export default function CleanupQueuePage() {
   const tabCounts = {
     data_cleanup: listStats?.pending_cleanup || 0,
     duplicates: listStats?.pending_duplicates || 0,
-    legacy_review: listStats?.pending_review || 0,
     auto_linked: listStats?.auto_merged || 0,
-    all: (listStats?.pending || 0) + (listStats?.auto_merged || 0),
   }
 
   const loadListData = useCallback(async (append = false) => {
@@ -60,8 +58,8 @@ export default function CleanupQueuePage() {
     try {
       const tabFilters = TAB_FILTERS[activeTab]
       const params = {
+        ...(activeTab === 'duplicates' ? {} : debouncedFilters),
         ...tabFilters,
-        ...debouncedFilters,
         limit: PAGE_SIZE,
         skip: append ? listFlags.length : 0,
       }
@@ -70,13 +68,9 @@ export default function CleanupQueuePage() {
         api.admin.flags.pending(params),
         api.admin.flags.stats(),
       ])
-      // For auto_linked tab, include_auto_merged adds them to pending results —
-      // filter client-side so only true auto_merged flags appear in this tab.
-      const flags = activeTab === 'auto_linked'
-        ? (flagsRes.data || []).filter((f: any) => f.status === 'auto_merged')
-        : (flagsRes.data || [])
+      const flags = flagsRes.data || []
       setListFlags(prev => append ? [...prev, ...flags] : flags)
-      setHasMore((flagsRes.data || []).length === PAGE_SIZE)
+      setHasMore(flags.length === PAGE_SIZE)
       setListStats(statsRes.data)
       setListError(null)
     } catch (err) {
@@ -109,58 +103,6 @@ export default function CleanupQueuePage() {
     loadListStats()
   }
 
-  // --- Legacy match_review handlers ---
-
-  const handleListApprove = async (
-    flagId: string,
-    edits?: Partial<EditableFields>,
-    notes?: string,
-    issueTags?: string[],
-    matchedEdits?: { name?: string; brand?: string }
-  ) => {
-    try {
-      const data: Record<string, unknown> = { notes: notes || '' }
-      if (edits) {
-        if (edits.name) data.name = edits.name
-        if (edits.brand_name) data.brand_name = edits.brand_name
-        if (edits.product_type) data.product_type = edits.product_type
-        if (edits.thc_percentage) data.thc_percentage = parseFloat(edits.thc_percentage)
-        if (edits.cbd_percentage) data.cbd_percentage = parseFloat(edits.cbd_percentage)
-        if (edits.weight) data.weight = edits.weight
-        if (edits.price) data.price = parseFloat(edits.price)
-      }
-      if (issueTags && issueTags.length > 0) data.issue_tags = issueTags
-      if (matchedEdits?.name) data.matched_product_name = matchedEdits.name
-      if (matchedEdits?.brand) data.matched_product_brand = matchedEdits.brand
-      await api.admin.flags.approve(flagId, data)
-      removeFlags([flagId])
-    } catch (err) {
-      console.error('Failed to approve:', err)
-      setListError('Failed to approve flag')
-    }
-  }
-
-  const handleListReject = async (flagId: string, edits?: Partial<EditableFields>, notes?: string, issueTags?: string[]) => {
-    try {
-      const data: Record<string, unknown> = { notes: notes || '' }
-      if (edits) {
-        if (edits.name) data.name = edits.name
-        if (edits.brand_name) data.brand_name = edits.brand_name
-        if (edits.product_type) data.product_type = edits.product_type
-        if (edits.thc_percentage) data.thc_percentage = parseFloat(edits.thc_percentage)
-        if (edits.cbd_percentage) data.cbd_percentage = parseFloat(edits.cbd_percentage)
-        if (edits.weight) data.weight = edits.weight
-        if (edits.price) data.price = parseFloat(edits.price)
-      }
-      if (issueTags && issueTags.length > 0) data.issue_tags = issueTags
-      await api.admin.flags.reject(flagId, data)
-      removeFlags([flagId])
-    } catch (err) {
-      console.error('Failed to reject:', err)
-      setListError('Failed to reject flag')
-    }
-  }
-
   const handleListDismiss = async (flagId: string, notes?: string, issueTags?: string[]) => {
     try {
       const data: Record<string, unknown> = { notes: notes || '' }
@@ -170,16 +112,6 @@ export default function CleanupQueuePage() {
     } catch (err) {
       console.error('Failed to dismiss:', err)
       setListError('Failed to dismiss flag')
-    }
-  }
-
-  const handleMergeDuplicate = async (flagId: string, keptProductId: string, notes?: string) => {
-    try {
-      await api.admin.flags.mergeDuplicate(flagId, { kept_product_id: keptProductId, notes })
-      removeFlags([flagId])
-    } catch (err) {
-      console.error('Failed to merge duplicate:', err)
-      setListError('Failed to merge duplicate')
     }
   }
 
@@ -217,12 +149,19 @@ export default function CleanupQueuePage() {
   // --- Auto-linked handlers ---
 
   const handleRejectAutoMerge = async (flagId: string, notes?: string) => {
+    setNotice(null)
     try {
-      await api.admin.flags.rejectAutoMerge(flagId, { notes: notes || '' })
+      const res = await api.admin.flags.rejectAutoMerge(flagId, { notes: notes || '' })
       removeFlags([flagId])
-    } catch (err) {
-      console.error('Failed to reject auto-merge:', err)
-      setListError('Failed to reject auto-merge')
+      setListError(null)
+      setNotice(
+        res.data?.product_id
+          ? 'Separated: the listing now has a product of its own.'
+          : 'This listing is no longer on the product, so nothing moved. It will not be matched again.'
+      )
+    } catch (err: any) {
+      console.error('Failed to separate match:', err)
+      setListError(err?.response?.data?.detail || 'Failed to separate this match')
     }
   }
 
@@ -234,10 +173,11 @@ export default function CleanupQueuePage() {
     setNotice(null)
     try {
       const res = await api.admin.quality.duplicateScan()
-      const { created, skipped_existing } = res.data || {}
+      const { created, skipped_existing, remaining } = res.data || {}
       setNotice(
         `Scan complete: ${created ?? 0} new pair${created === 1 ? '' : 's'} found` +
-        (skipped_existing ? `, ${skipped_existing} already tracked` : '')
+        (skipped_existing ? `, ${skipped_existing} already reviewed or waiting` : '') +
+        (remaining ? `. ${remaining} more are left for the next scan` : '')
       )
       await loadListData(false)
       await migrateLegacyDismissals()
@@ -386,7 +326,7 @@ export default function CleanupQueuePage() {
 
   // Bulk action handlers — optimistic removal + stats refresh, no full reload
   const runBulkAction = async (
-    action: 'approve' | 'reject' | 'dismiss' | 'clean' | 'delete_product',
+    action: 'dismiss' | 'clean' | 'delete_product',
     errorMessage: string
   ) => {
     const ids = [...selectedFlagIds]
@@ -404,8 +344,6 @@ export default function CleanupQueuePage() {
     }
   }
 
-  const handleBulkApprove = () => runBulkAction('approve', 'Bulk approve operation failed')
-  const handleBulkReject = () => runBulkAction('reject', 'Bulk reject operation failed')
   const handleBulkDismiss = () => runBulkAction('dismiss', 'Bulk dismiss operation failed')
   const handleBulkClean = () => runBulkAction('clean', 'Bulk activate operation failed')
   const handleBulkDelete = () => runBulkAction('delete_product', 'Bulk delete operation failed')
@@ -415,9 +353,9 @@ export default function CleanupQueuePage() {
       {/* Header */}
       <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Dedup &amp; Review</h2>
+          <h2 className="text-2xl font-bold text-gray-900">Review</h2>
           <p className="text-gray-600 text-sm mt-1">
-            Review dirty imports, merge duplicate products, and spot-check auto-links.
+            Fix incomplete products, merge duplicates and check automatic matches.
           </p>
         </div>
         {activeTab === 'duplicates' && (
@@ -425,7 +363,7 @@ export default function CleanupQueuePage() {
             onClick={handleDuplicateScan}
             disabled={scanRunning}
             className="px-4 py-2 text-sm font-medium bg-cannabis-600 text-white rounded-lg hover:bg-cannabis-700 disabled:opacity-50"
-            title="Pairwise fuzzy comparison across all products — takes 10–20 seconds"
+            title="Pairwise fuzzy comparison across all products — usually takes under a minute"
           >
             {scanRunning ? 'Scanning…' : 'Scan for Duplicates'}
           </button>
@@ -447,7 +385,7 @@ export default function CleanupQueuePage() {
 
       {/* Stats Cards */}
       {listStats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           <div className="bg-orange-50 p-4 rounded-lg border border-orange-200">
             <p className="text-sm text-orange-700 font-medium">Needs Cleanup</p>
             <p className="text-3xl font-bold text-orange-900">{listStats.pending_cleanup}</p>
@@ -456,25 +394,13 @@ export default function CleanupQueuePage() {
             <p className="text-sm text-purple-700 font-medium">Duplicates</p>
             <p className="text-3xl font-bold text-purple-900">{listStats.pending_duplicates}</p>
           </div>
-          <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-            <p className="text-sm text-yellow-700 font-medium">Legacy Review</p>
-            <p className="text-3xl font-bold text-yellow-900">{listStats.pending_review}</p>
-          </div>
           <div className="bg-green-50 p-4 rounded-lg border border-green-200">
             <p className="text-sm text-green-700 font-medium">Cleaned</p>
             <p className="text-3xl font-bold text-green-900">{listStats.cleaned}</p>
           </div>
-          <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
-            <p className="text-sm text-blue-700 font-medium">Approved</p>
-            <p className="text-3xl font-bold text-blue-900">{listStats.approved}</p>
-          </div>
           <div className="bg-gray-100 p-4 rounded-lg border border-gray-300">
             <p className="text-sm text-gray-600 font-medium">Dismissed</p>
             <p className="text-3xl font-bold text-gray-700">{listStats.dismissed}</p>
-          </div>
-          <div className="bg-gray-50 p-4 rounded-lg border border-gray-200">
-            <p className="text-sm text-gray-700 font-medium">Total</p>
-            <p className="text-3xl font-bold text-gray-900">{listStats.total}</p>
           </div>
         </div>
       )}
@@ -501,8 +427,6 @@ export default function CleanupQueuePage() {
         activeTab={activeTab}
         onSelectAll={handleSelectAll}
         onDeselectAll={handleDeselectAll}
-        onBulkApprove={handleBulkApprove}
-        onBulkReject={handleBulkReject}
         onBulkDismiss={handleBulkDismiss}
         onBulkClean={handleBulkClean}
         onBulkDelete={handleBulkDelete}
@@ -523,11 +447,7 @@ export default function CleanupQueuePage() {
               ? 'No dirty-data flags to clean up. Nice!'
               : activeTab === 'duplicates'
               ? 'No duplicate pairs to review. Run a scan to check for new ones.'
-              : activeTab === 'legacy_review'
-              ? 'No legacy match-review flags remaining.'
-              : activeTab === 'auto_linked'
-              ? 'No auto-linked products to review. Check back after the next scraper run.'
-              : 'Every flag has been reviewed. Check back after the next scraper run.'}
+              : 'No automatic matches to check. Look again after the next scrape.'}
           </p>
         </div>
       ) : (
@@ -551,12 +471,9 @@ export default function CleanupQueuePage() {
                   key={flag.id}
                   flag={flag}
                   selected={selectedFlagIds.includes(flag.id)}
-                  tabMode={activeTab === 'duplicates' ? 'all' : activeTab}
+                  tabMode={activeTab === 'auto_linked' ? 'auto_linked' : 'data_cleanup'}
                   onToggleSelect={handleToggleSelect}
-                  onApprove={handleListApprove}
-                  onReject={handleListReject}
                   onDismiss={handleListDismiss}
-                  onMergeDuplicate={handleMergeDuplicate}
                   onCleanAndActivate={handleCleanAndActivate}
                   onDeleteProduct={handleDeleteProduct}
                   onRejectAutoMerge={handleRejectAutoMerge}
